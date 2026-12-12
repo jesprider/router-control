@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="page-title">Who's watching?</h1>
+{% if not kids %}
+  <section class="card center">
+    <p>No kids set up yet. A parent can add them in the admin area.</p>
+  </section>
+{% endif %}
+<div class="tiles">
+  {% for k in kids %}
+  <a class="tile" href="/kid/{{ k.kid.id }}" style="--kid: {{ k.kid.color }}">
+    <span class="avatar">{{ k.kid.name[:1] }}</span>
+    <span class="tile-name">{{ k.kid.name }}</span>
+    {% if k.session %}
+      <span class="tile-sub live">● On {{ k.session.device }}</span>
+    {% else %}
+      <span class="tile-sub">{{ k.remaining_s | minutes }} min left today</span>
+    {% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block footer %}
+<footer class="foot"><a href="/admin">Parents</a></footer>
+{% endblock %}

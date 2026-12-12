@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ s.kid.name }} · Screen time{% endblock %}
+{% block topnav %}<a class="navlink" href="/">← Switch kid</a>{% endblock %}
+{% block content %}
+<section class="card kid-card" style="--kid: {{ s.kid.color }}">
+  <div class="kid-head">
+    <span class="avatar">{{ s.kid.name[:1] }}</span>
+    <div>
+      <h1>{{ s.kid.name }}</h1>
+      <p class="muted"><span data-remaining="{{ s.remaining_s }}" data-kid="{{ s.kid.id }}"
+         {% if s.session %}data-live="1"{% endif %}>{{ s.remaining_s | minutes }} min</span> left today</p>
+    </div>
+  </div>
+
+  {% if s.session %}
+    <div class="running">
+      <p class="muted">Watching on <strong>{{ s.session.device }}</strong></p>
+      <div class="countdown" data-ends-at="{{ s.session.ends_at }}" data-now="{{ now }}">--:--</div>
+      <p class="muted small">
+        {% if s.session.end_reason == 'bedtime' %}Ends at {{ s.session.ends_at | hhmm }} — bedtime.
+        {% elif s.session.end_reason == 'midnight' %}Ends at midnight.
+        {% else %}Ends at {{ s.session.ends_at | hhmm }}.{% endif %}
+      </p>
+      <form method="post" action="/kid/{{ s.kid.id }}/stop" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label class="pin-label">PIN
+          <input class="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*"
+                 autocomplete="off" minlength="4" maxlength="8" required>
+        </label>
+        <button class="btn btn-stop btn-big" type="submit">■ Stop</button>
+      </form>
+    </div>
+  {% else %}
+    {% set free = devices | selectattr("state", "equalto", "blocked") | list %}
+    {% if s.pin_locked_until %}
+      <div class="notice">Too many wrong PINs. Try again at {{ s.pin_locked_until | hhmm }}.</div>
+    {% endif %}
+    {% if bedtime_until %}
+      <div class="notice">🌙 Bedtime until {{ bedtime_until | hhmm }}</div>
+    {% elif s.remaining_s <= 0 %}
+      <div class="notice">No time left today. See you tomorrow!</div>
+    {% endif %}
+
+    <form method="post" action="/kid/{{ s.kid.id }}/start" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <fieldset class="devices">
+        <legend>Device</legend>
+        {% for d in devices %}
+          <label class="device {{ d.state }}">
+            <input type="radio" name="device_id" value="{{ d.id }}"
+                   {% if d.state != 'blocked' %}disabled{% endif %}
+                   {% if free|length == 1 and d.state == 'blocked' %}checked{% endif %} required>
+            <span class="device-name">{{ d.name }}</span>
+            <span class="device-state">
+              {% if d.state == 'blocked' %}free
+              {% elif d.state == 'session' %}{{ d.session.kid }} is watching until {{ d.session.ends_at | hhmm }}
+              {% else %}Unlocked by a parent{% endif %}
+            </span>
+          </label>
+        {% else %}
+          <p class="muted">No devices set up yet.</p>
+        {% endfor %}
+      </fieldset>
+      <label class="pin-label">PIN
+        <input class="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*"
+               autocomplete="off" minlength="4" maxlength="8" required>
+      </label>
+      <button class="btn btn-start btn-big" type="submit"
+        {% if bedtime_until or s.remaining_s <= 0 or not free or s.pin_locked_until %}disabled{% endif %}>▶ Start</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

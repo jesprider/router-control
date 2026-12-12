@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4f7cff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>{% block title %}Screen time{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <header class="topbar">
+    <a class="brand" href="{% block home %}/{% endblock %}"><span class="logo">▶</span> Screen time</a>
+    {% block topnav %}{% endblock %}
+  </header>
+  <main class="wrap">
+    {% for f in flashes %}
+      <div class="flash flash-{{ f.kind }}" role="status">{{ f.message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  {% block footer %}{% endblock %}
+</body>
+</html>
