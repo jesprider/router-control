@@ -1,0 +1,18 @@
+# Screen time — docker compose file (works as-is in OpenMediaVault's Compose plugin).
+# See docs/install-omv8.md for the step-by-step guide.
+services:
+  screentime:
+    # Pre-built image from GitHub Container Registry (built by .github/workflows/docker.yml).
+    # Replace OWNER with your GitHub username. To build on the server instead, comment out
+    # `image:` and uncomment `build:` (needs this repository checked out next to the file).
+    image: ghcr.io/OWNER/router-control:latest
+    # build: .
+    container_name: screentime
+    restart: unless-stopped
+    env_file: .env
+    # Run as your OMV user so files in the data folder belong to you (see `id youruser`).
+    user: "${PUID:-1000}:${PGID:-100}"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ${DATA_DIR_HOST:-./data}:/data

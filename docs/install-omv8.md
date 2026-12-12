@@ -1,0 +1,154 @@
+# Installing Screen time on OpenMediaVault 8
+
+This guide runs the app as a Docker container through OMV's **Compose** plugin. It takes about 20 minutes. You need admin access to OMV's web UI and SSH access to the server.
+
+> **Start with the fake router.** The app ships with `ROUTER_MODE=fake`, which never touches your real router. Set everything up and try it like that first. Section 7 covers switching to the real Archer C80.
+
+Menu names below are from OMV 8 with the omv-extras plugins. They may differ slightly between versions.
+
+---
+
+## 1. Install omv-extras and the Compose plugin
+
+Skip this section if **Services → Compose** already exists in your OMV menu.
+
+1. SSH into the server as root and install omv-extras:
+   ```bash
+   wget -O - https://github.com/OpenMediaVault-Plugin-Developers/packages/raw/master/install | bash
+   ```
+2. In the OMV web UI, go to **System → Plugins**, search for `openmediavault-compose`, and install it.
+3. Under **Services → Compose → Settings**, pick a shared folder for compose files (for example `appdata`) and save. Create the shared folder first in **Storage → Shared Folders** if you don't have one. Choose a disk that isn't the USB TR-004 if you can, so the app still works if the enclosure is disconnected.
+4. Docker installs along with the plugin. Check it under **Services → Compose → Settings** (Docker status).
+
+## 2. Create the data folder
+
+The app keeps everything (its SQLite database and generated secret) in one folder.
+
+1. Find the absolute path of your appdata shared folder. It's in **Storage → Shared Folders**, under the path column. It looks like `/srv/dev-disk-by-uuid-1234…/appdata`.
+2. Create a subfolder and give it to your OMV user. Over SSH:
+   ```bash
+   mkdir -p /srv/dev-disk-by-uuid-XXXX/appdata/screentime
+   id youruser          # note uid= and gid=, e.g. uid=1000 gid=100(users)
+   chown 1000:100 /srv/dev-disk-by-uuid-XXXX/appdata/screentime
+   ```
+
+## 3. Get the image
+
+The image is built automatically by GitHub Actions each time you push to `main` (see `.github/workflows/docker.yml`). It's published at `ghcr.io/<your-github-username>/router-control:latest`.
+
+- GitHub makes new packages **private**. Either make it public (on GitHub, open your profile, then **Packages → router-control → Package settings → Change visibility**), or log the server in once with a GitHub token that has `read:packages`:
+  ```bash
+  docker login ghcr.io -u <your-github-username>
+  ```
+- **No GitHub?** Build on the server instead. Clone the repository into the compose folder, and in the compose file comment out `image:` and uncomment `build: .`.
+
+## 4. Add the compose file
+
+In **Services → Compose → Files**, click **+ (Add)**:
+
+- **Name:** `screentime`
+- **File:** paste the following, with `OWNER` replaced by your GitHub username in lowercase:
+
+  ```yaml
+  services:
+    screentime:
+      image: ghcr.io/OWNER/router-control:latest
+      container_name: screentime
+      restart: unless-stopped
+      env_file: .env
+      user: "${PUID:-1000}:${PGID:-100}"
+      ports:
+        - "${APP_PORT:-8080}:8080"
+      volumes:
+        - ${DATA_DIR_HOST}:/data
+  ```
+
+- **Environment** (the plugin's `.env` box): paste the following and adjust it. Every option is explained in `.env.example`.
+
+  ```ini
+  ROUTER_MODE=fake
+  ROUTER_HOST=192.168.0.1
+  ROUTER_USERNAME=admin
+  ROUTER_PASSWORD=
+  ROUTER_USE_HTTPS=false
+  ROUTER_VERIFY_SSL=false
+  TZ=Europe/Berlin
+  APP_PORT=8080
+  DATA_DIR_HOST=/srv/dev-disk-by-uuid-XXXX/appdata/screentime
+  PUID=1000
+  PGID=100
+  ```
+
+Save it, select the file, and click **Up**. Check the container is `healthy` under **Services → Compose → Containers**, or with `docker ps`.
+
+> Port 8080 already taken (by Immich or something else)? Change `APP_PORT`, for example to `8090`.
+
+## 5. Create the first admin
+
+There is no sign-up page, so nobody on the network can create an admin account. Over SSH:
+
+```bash
+docker exec -it screentime screentime create-admin mum
+```
+
+It asks for a password of at least 8 characters. Then open `http://SERVER-IP:8080/admin` and log in. Add more parents from the app's **Admins** tab.
+
+If someone forgets their password:
+
+```bash
+docker exec -it screentime screentime reset-password mum
+```
+
+## 6. Set up kids and the TV
+
+1. **Router: give the server and the TV fixed addresses.** In the Archer C80 web UI, go to **Advanced → Network → DHCP Server → Address Reservation** and reserve an address for the OMV server, so the kids' bookmark keeps working. Reserving one for the TV is also tidy.
+2. **TV: turn off "private" or random MAC** if it has that option. The app recognises the TV by its MAC address.
+3. In the app, open **Devices → Add device**. Name it, for example "Living room TV", and tick it in the list of devices the router sees, or type its MAC. If the TV can use both Wi-Fi and a network cable, add **both** MACs. Otherwise plugging in a cable gets around the block.
+4. **Kids → Add kid:** name, colour, a 4–8 digit PIN, and the daily allowance. That can be the same every day, weekdays/weekend, or per day.
+5. **Bedtime:** set the hours when no session can start.
+6. On the kids' tablet or phone, open `http://SERVER-IP:8080/` and add it to the home screen ("Add to Home Screen" in the browser's share menu).
+
+## 7. Switch to the real router
+
+Do this when you're ready. Until then, the **Fake router** panel at the bottom of the admin **Now** page shows what would happen.
+
+1. In the Archer C80 web UI, consider turning on **Local Management via HTTPS** (under System Tools / Administration). Then set `ROUTER_USE_HTTPS=true`.
+2. Check **Advanced → Security → Access Control** in the router:
+   - If it's in **whitelist** mode, the app won't touch it, and it shows a warning. Switch it to blacklist yourself.
+   - If its blacklist already has other devices, the app won't turn Access Control on without your OK. It shows a **Turn on anyway** button on the Now page.
+3. Change the environment to `ROUTER_MODE=tplink` and `ROUTER_PASSWORD=<router admin password>`, then **Down** and **Up** the compose file.
+4. Check on the **Now** page that there's no red banner. Within a minute the TV should show up on the router's Access Control blacklist, named `screentime: Living room TV`.
+5. Test with the TV: press **Unlock** and check it has internet, then press **Lock** and check it doesn't.
+
+**Things to know:**
+
+- **One login at a time.** The router allows only one login to its web page. The app logs in briefly about once a minute, so if you open the router's web page you may get signed out. Press **⏸ Pause router sync** on the Now page first. That gives you 15 minutes, and sync resumes by itself afterwards.
+- **Unofficial interface.** The app uses an unofficial library to talk to the router. After a router firmware update, check that the Now page has no red banner.
+
+## 8. Backups, updates and troubleshooting
+
+**Backups**
+- Copy the `screentime` data folder. The database is `screentime.db`.
+- Stop the container first, or copy all of `screentime.db`, `screentime.db-wal` and `screentime.db-shm` together.
+
+**Updates**
+- In **Services → Compose → Files**, select the file and click **Pull**, then **Up**.
+- Over SSH: `docker compose pull && docker compose up -d` in the compose folder.
+- Database changes are applied automatically when the app starts.
+
+**Logs**
+- **Services → Compose → Containers → screentime → Logs**, or `docker logs screentime`.
+
+**Troubleshooting**
+
+| Problem | What to check |
+|---|---|
+| Can't open the page | Is the container running and healthy? Is the right `APP_PORT` in the address? Is a firewall blocking it? |
+| "Permission denied" on `/data` in the logs | The data folder's owner must match `PUID:PGID` (step 2). |
+| Red "Router not responding" banner | Check `ROUTER_HOST`, the password and the HTTPS setting. Is someone logged in to the router's web page? |
+| A kid's PIN is locked | It unlocks after 5 minutes, or set a new PIN on the kid's page. |
+| Admin locked out | It unlocks after 5 minutes, or use `reset-password` (step 5). |
+
+**Security**
+- Keep the app on your home network only. Don't forward its port on the router.
+- The router password lives only in the environment you set in OMV.
