@@ -1,0 +1,34 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ device.name if device else 'New device' }} · Screen time{% endblock %}
+{% block content %}
+<p><a href="/admin/devices">← Devices</a></p>
+<section class="card">
+  <h2>{{ device.name if device else 'Add a device' }}</h2>
+  <form method="post" action="{{ '/admin/devices/%d' % device.id if device else '/admin/devices/new' }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Name <input name="name" value="{{ name }}" maxlength="40" placeholder="Living room TV" required></label>
+    <label>MAC addresses (one per line)
+      <textarea name="macs" rows="3" placeholder="AA-BB-CC-DD-EE-FF">{{ macs }}</textarea>
+      <span class="small muted" style="font-weight:400">Add both the Wi-Fi and the cable (Ethernet) MAC if the device has both, so plugging in a cable doesn't get around the block. Turn off "private"/random MAC on the device.</span>
+    </label>
+    {% if clients %}
+    <fieldset class="devices">
+      <legend>Or pick from devices the router sees</legend>
+      {% for c in clients %}
+      <label class="inline"><input type="checkbox" name="client_mac" value="{{ c.mac }}">
+        <span><strong>{{ c.hostname or 'unknown' }}</strong> <code class="small">{{ c.mac }}</code> <span class="muted small">{{ c.ip }}</span></span></label>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+    <button class="btn btn-primary" type="submit">{{ 'Save' if device else 'Add device' }}</button>
+  </form>
+</section>
+{% if device %}
+<section class="card">
+  <form method="post" action="/admin/devices/{{ device.id }}/delete" data-confirm="Stop controlling {{ device.name }}? It will get normal internet again.">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn btn-danger btn-sm" type="submit">Stop controlling {{ device.name }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

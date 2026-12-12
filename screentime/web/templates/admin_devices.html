@@ -1,0 +1,20 @@
+{% extends "admin_base.html" %}
+{% block title %}Devices · Screen time{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="row"><h2>Controlled devices</h2><span class="spacer"></span><a class="btn btn-primary btn-sm" href="/admin/devices/new">+ Add device</a></div>
+  <p class="small muted">These devices have no internet unless a kid is in a session or a parent unlocks them.</p>
+  <table>
+    <tr><th>Name</th><th>MAC addresses</th><th>State</th></tr>
+    {% for d in devices %}
+    <tr>
+      <td><a href="/admin/devices/{{ d.id }}">{{ d.name }}</a></td>
+      <td>{% for m in d.macs %}<code>{{ m }}</code><br>{% endfor %}</td>
+      <td><span class="state-pill state-{{ d.state }}">{{ {'blocked': 'Locked', 'session': 'In session', 'unlocked': 'Unlocked'}[d.state] }}</span></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="3" class="muted">No devices yet.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

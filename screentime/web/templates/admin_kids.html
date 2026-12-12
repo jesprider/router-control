@@ -1,0 +1,25 @@
+{% extends "admin_base.html" %}
+{% block title %}Kids · Screen time{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="row"><h2>Kids</h2><span class="spacer"></span><a class="btn btn-primary btn-sm" href="/admin/kids/new">+ Add kid</a></div>
+  <table>
+    <tr><th></th><th>Name</th><th>Allowance</th><th class="num">Left today</th></tr>
+    {% for k in kids %}
+    <tr>
+      <td><span class="avatar sm" style="--kid: {{ k.kid.color }}">{{ k.kid.name[:1] }}</span></td>
+      <td><a href="/admin/kids/{{ k.kid.id }}">{{ k.kid.name }}</a></td>
+      <td class="small">
+        {% set d = k.kid.days %}
+        {% if k.kid.schedule_mode == 'daily' %}{{ d.mon }} min every day
+        {% elif k.kid.schedule_mode == 'weekday_weekend' %}{{ d.mon }} min weekdays · {{ d.sat }} min weekend
+        {% else %}{% for key, label in day_names %}{{ label }} {{ d[key] }}{{ ' · ' if not loop.last }}{% endfor %}{% endif %}
+      </td>
+      <td class="num">{{ k.remaining_s | duration }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">No kids yet.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

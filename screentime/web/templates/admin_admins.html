@@ -1,0 +1,39 @@
+{% extends "admin_base.html" %}
+{% block title %}Admins · Screen time{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Admins</h2>
+  <p class="small muted">Everyone here has the same rights. Resetting a password or removing an admin logs them out everywhere.</p>
+  <table>
+    {% for a in admins %}
+    <tr>
+      <td><strong>{{ a.username }}</strong>{% if a.id == admin.id %} <span class="chip">you</span>{% endif %}</td>
+      <td>
+        <form method="post" action="/admin/admins" class="row">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="reset">
+          <input type="hidden" name="admin_id" value="{{ a.id }}">
+          <input name="password" type="password" minlength="8" placeholder="new password" autocomplete="new-password" required>
+          <button class="btn btn-sm" type="submit">Reset password</button>
+        </form>
+      </td>
+      <td class="num">
+        <form method="post" action="/admin/admins" class="inline" data-confirm="Remove admin {{ a.username }}?">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="delete">
+          <input type="hidden" name="admin_id" value="{{ a.id }}">
+          <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+<section class="card">
+  <h2>Add an admin</h2>
+  <form method="post" action="/admin/admins" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="create">
+    <input name="username" placeholder="username" pattern="[A-Za-z0-9._\-]{1,32}" required autocomplete="off">
+    <input name="password" type="password" minlength="8" placeholder="starting password" autocomplete="new-password" required>
+    <button class="btn btn-primary btn-sm" type="submit">Add admin</button>
+  </form>
+</section>
+{% endblock %}

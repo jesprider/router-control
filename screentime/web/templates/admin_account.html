@@ -1,0 +1,14 @@
+{% extends "admin_base.html" %}
+{% block title %}My account · Screen time{% endblock %}
+{% block content %}
+<section class="card login-card" style="margin-top:1rem">
+  <h2>Change my password</h2>
+  <form method="post" action="/admin/account" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>New password <input name="new" type="password" minlength="8" autocomplete="new-password" required></label>
+    <label>Repeat new password <input name="confirm" type="password" minlength="8" autocomplete="new-password" required></label>
+    <button class="btn btn-primary" type="submit">Change password</button>
+  </form>
+</section>
+{% endblock %}

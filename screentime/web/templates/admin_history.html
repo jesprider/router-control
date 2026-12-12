@@ -1,0 +1,74 @@
+{% extends "admin_base.html" %}
+{% block title %}History · Screen time{% endblock %}
+{% block content %}
+<section class="card">
+  <form method="get" action="/admin/history" class="row">
+    <div class="seg">
+      {% for p, label in [('today','Today'), ('week','This week'), ('month','This month'), ('custom','Custom')] %}
+      <label><input type="radio" name="period" value="{{ p }}" {{ 'checked' if period == p }} onchange="this.form.submit()"> {{ label }}</label>
+      {% endfor %}
+    </div>
+    <input type="date" name="start" value="{{ s_date }}" aria-label="From">
+    <input type="date" name="end" value="{{ e_date }}" aria-label="To">
+    <input type="hidden" name="actor" value="{{ actor }}">
+    <button class="btn btn-sm" type="submit">Show</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Stats · {{ s_date }}{% if s_date != e_date %} – {{ e_date }}{% endif %}</h2>
+  <table>
+    <tr><th>Who</th><th class="num">Time used</th><th class="num">Bonus</th></tr>
+    {% for k in stats.kids %}
+    <tr>
+      <td><span class="avatar sm" style="--kid: {{ k.color }}; display:inline-grid; vertical-align:middle">{{ k.name[:1] }}</span>
+        {{ k.name }}{% if k.deleted %} <span class="chip">removed</span>{% endif %}
+        {% if k.per_day and days|length > 1 %}
+        <details class="small"><summary>per day</summary>
+          <table>{% for d in days %}{% if k.per_day.get(d) %}<tr><td>{{ d }}</td><td class="num">{{ k.per_day[d] | duration }}</td></tr>{% endif %}{% endfor %}</table>
+        </details>
+        {% endif %}
+      </td>
+      <td class="num">{{ k.used_s | duration }}</td>
+      <td class="num">{{ '%+d min' % k.bonus_min if k.bonus_min else '—' }}</td>
+    </tr>
+    {% endfor %}
+    {% for a in stats.admins %}
+    <tr>
+      <td>👤 {{ a.name }} <span class="muted small">(unlocked time)</span>{% if a.deleted %} <span class="chip">removed</span>{% endif %}</td>
+      <td class="num">{{ a.unlocked_s | duration }}</td>
+      <td class="num">{{ ('gave %+d min' % a.bonus_given_min) if a.bonus_given_min else '—' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <div class="row">
+    <h2>Log</h2><span class="spacer"></span>
+    <form method="get" action="/admin/history" class="row">
+      <input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="start" value="{{ s_date }}"><input type="hidden" name="end" value="{{ e_date }}">
+      <select name="actor" onchange="this.form.submit()" aria-label="Filter by person">
+        <option value="">Everyone</option>
+        {% for k in kids_all %}<option value="kid:{{ k.id }}" {{ 'selected' if actor == 'kid:%d' % k.id }}>{{ k.name }}</option>{% endfor %}
+        {% for a in admins_all %}<option value="admin:{{ a.id }}" {{ 'selected' if actor == 'admin:%d' % a.id }}>👤 {{ a.username }}</option>{% endfor %}
+        <option value="system" {{ 'selected' if actor == 'system' }}>Automatic (system)</option>
+      </select>
+    </form>
+  </div>
+  <table>
+    <tr><th>When</th><th>Who</th><th>What</th><th>Device</th></tr>
+    {% for e in log %}
+    <tr>
+      <td class="small" style="white-space:nowrap">{{ e.when }}</td>
+      <td>{% if e.actor_type == 'admin' %}👤 {% elif e.actor_type == 'system' %}⚙ {% endif %}{{ e.actor_display }}</td>
+      <td><strong>{{ e.label }}</strong> <span class="muted small">{{ e.text }}</span></td>
+      <td class="small">{{ e.device_name or '' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">Nothing in this period.</td></tr>
+    {% endfor %}
+  </table>
+  <p class="small muted">The log keeps one year of history.</p>
+</section>
+{% endblock %}

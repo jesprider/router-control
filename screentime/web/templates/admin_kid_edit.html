@@ -1,0 +1,99 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ kid.name if kid else 'New kid' }} · Screen time{% endblock %}
+{% block content %}
+<p><a href="/admin/kids">← Kids</a></p>
+<div class="grid2">
+<section class="card">
+  <h2>{{ kid.name if kid else 'Add a kid' }}</h2>
+  <form method="post" action="{{ '/admin/kids/%d' % kid.id if kid else '/admin/kids/new' }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="row">
+      <label style="flex:1">Name <input name="name" value="{{ v.name }}" maxlength="40" required></label>
+      <label>Colour <input name="color" type="color" value="{{ v.color }}"></label>
+    </div>
+    <label>{{ 'New PIN (leave empty to keep)' if kid else 'PIN (4–8 digits)' }}
+      <input name="pin" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="off" {{ '' if kid else 'required' }}>
+    </label>
+
+    <div>
+      <p style="margin:.2rem 0 .5rem; font-weight:600">Daily allowance</p>
+      <div class="seg" data-mode-switch>
+        <label><input type="radio" name="mode" value="daily" {{ 'checked' if v.mode == 'daily' }}> Every day</label>
+        <label><input type="radio" name="mode" value="weekday_weekend" {{ 'checked' if v.mode == 'weekday_weekend' }}> Weekdays / weekend</label>
+        <label><input type="radio" name="mode" value="per_day" {{ 'checked' if v.mode == 'per_day' }}> Per day</label>
+      </div>
+    </div>
+    <div class="mode-fields" data-mode="daily">
+      <label>Minutes every day <input name="daily" type="number" min="0" max="1440" value="{{ v.daily }}"></label>
+    </div>
+    <div class="mode-fields row" data-mode="weekday_weekend">
+      <label style="flex:1">Mon–Fri (min) <input name="weekday" type="number" min="0" max="1440" value="{{ v.weekday }}"></label>
+      <label style="flex:1">Sat–Sun (min) <input name="weekend" type="number" min="0" max="1440" value="{{ v.weekend }}"></label>
+    </div>
+    <div class="mode-fields" data-mode="per_day">
+      <div class="days-grid">
+        {% for key, label in weekdays %}
+        <label class="small">{{ label }} <input name="{{ key }}" type="number" min="0" max="1440" value="{{ v[key] }}"></label>
+        {% endfor %}
+      </div>
+    </div>
+    <button class="btn btn-primary" type="submit">{{ 'Save' if kid else 'Add kid' }}</button>
+  </form>
+</section>
+
+{% if kid %}
+<div>
+<section class="card">
+  <h2>Today</h2>
+  <p><span class="big-num">{{ status.remaining_s | duration }}</span> <span class="muted">left ·
+    {{ status.base_min }} min allowance{% if status.bonus_min %}, {{ '%+d' % status.bonus_min }} bonus{% endif %},
+    {{ status.used_s | duration }} used</span></p>
+  <div class="row">
+    {% for b in bonus_buttons %}
+    <form method="post" action="/admin/kid/{{ kid.id }}/bonus" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="minutes" value="{{ b }}">
+      <input type="hidden" name="back" value="/admin/kids/{{ kid.id }}">
+      <button class="btn btn-sm" type="submit">+{{ b }}</button>
+    </form>
+    {% endfor %}
+  </div>
+  <form method="post" action="/admin/kid/{{ kid.id }}/bonus" class="row" style="margin-top:.6rem">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/admin/kids/{{ kid.id }}">
+    <input name="minutes" type="number" min="-1440" max="1440" placeholder="±min" style="width:6rem" required>
+    <input name="note" placeholder="note (optional)" maxlength="200" style="flex:1">
+    <button class="btn btn-sm" type="submit">Give bonus</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>One-off allowance for a date</h2>
+  <p class="small muted">Replaces the normal allowance on that date only — holidays, sick days…</p>
+  <form method="post" action="/admin/kids/{{ kid.id }}/override" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="date" type="date" min="{{ today }}" value="{{ today }}" required>
+    <input name="minutes" type="number" min="0" max="1440" placeholder="min" style="width:6rem" required>
+    <button class="btn btn-sm" type="submit">Set</button>
+  </form>
+  {% if overrides %}
+  <table style="margin-top:.6rem">
+    {% for o in overrides %}
+    <tr><td>{{ o.date }}</td><td class="num">{{ o.minutes }} min</td><td class="num">
+      <form method="post" action="/admin/kids/{{ kid.id }}/override" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="date" value="{{ o.date }}">
+        <input type="hidden" name="minutes" value=""><button class="btn-link" type="submit">remove</button>
+      </form></td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</section>
+
+<section class="card">
+  <form method="post" action="/admin/kids/{{ kid.id }}/delete" data-confirm="Remove {{ kid.name }}? Their history stays in the log.">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn btn-danger btn-sm" type="submit">Remove {{ kid.name }}</button>
+  </form>
+</section>
+</div>
+{% endif %}
+</div>
+{% endblock %}

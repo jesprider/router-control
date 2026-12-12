@@ -1,0 +1,232 @@
+import re
+
+import pytest
+
+from screentime.service import Actor
+
+from .web_helpers import csrf, login, make_client
+
+
+@pytest.fixture
+def env(tmp_path, clock):
+    client, app = make_client(tmp_path, clock)
+    svc = app.state.service
+    aid = svc.create_admin("mum", "correct horse", None)
+    admin = Actor("admin", aid, "mum")
+    tv = svc.create_device("Living room TV", ["aa:bb:cc:dd:ee:01"], admin)
+    k1 = svc.create_kid("Anna", "1111", "daily", {"daily": 60}, "#4f7cff", admin)
+    return client, app, svc, admin, tv, k1
+
+
+def post(client, path, data, page="/admin"):
+    data = {**data, "csrf": csrf(client, page)}
+    return client.post(path, data=data, follow_redirects=False)
+
+
+def test_admin_requires_login(env):
+    client, *_ = env
+    r = client.get("/admin", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/admin/login"
+
+
+def test_login_and_logout(env):
+    client, *_ = env
+    assert login(client).headers["location"] == "/admin"
+    assert "Living room TV" in client.get("/admin").text
+    post(client, "/admin/logout", {})
+    assert client.get("/admin", follow_redirects=False).status_code == 303
+
+
+def test_wrong_password_and_lockout(env):
+    client, *_ = env
+    for _ in range(4):
+        assert "Wrong username or password" in login(client, password="nope").text
+    assert "Too many attempts" in login(client, password="nope").text
+    assert "Too many attempts" in login(client).text
+
+
+def test_session_cookie_lasts_30_days(env):
+    client, *_ = env
+    r = login(client)
+    cookie = r.headers["set-cookie"]
+    assert "Max-Age=2592000" in cookie and "samesite=strict" in cookie.lower() and "httponly" in cookie.lower()
+
+
+def test_unlock_and_lock_buttons(env):
+    client, app, svc, admin, tv, k1 = env
+    login(client)
+    post(client, f"/admin/device/{tv}/unlock", {})
+    assert svc.device_state(tv)["state"] == "unlocked"
+    assert "Unlocked by mum" in client.get("/admin").text
+    post(client, f"/admin/device/{tv}/lock", {})
+    assert svc.device_state(tv)["state"] == "blocked"
+
+
+def test_unlock_for_minutes(env):
+    client, app, svc, admin, tv, k1 = env
+    login(client)
+    post(client, f"/admin/device/{tv}/unlock", {"minutes": "30"})
+    assert svc.device_state(tv)["unlock"]["reason"] == "timer"
+
+
+def test_end_session_button(env):
+    client, app, svc, admin, tv, k1 = env
+    login(client)
+    svc.start_session(k1, tv, "1111")
+    post(client, f"/admin/device/{tv}/end", {})
+    assert svc.device_state(tv)["state"] == "blocked"
+
+
+def test_bonus_buttons_change_remaining(env):
+    client, app, svc, admin, tv, k1 = env
+    login(client)
+    post(client, f"/admin/kid/{k1}/bonus", {"minutes": "15"})
+    post(client, f"/admin/kid/{k1}/bonus", {"minutes": "-5", "note": "rude"})
+    assert svc.remaining_seconds(k1) == 70 * 60
+
+
+def test_create_kid_weekday_weekend(env):
+    client, app, svc, *_ = env
+    login(client)
+    r = post(client, "/admin/kids/new", {"name": "Cleo", "pin": "4321", "color": "#22aa66",
+                                          "mode": "weekday_weekend", "weekday": "45", "weekend": "120",
+                                          "daily": "60"}, page="/admin/kids/new")
+    assert r.status_code == 303
+    cleo = [k for k in svc.list_kids() if k["name"] == "Cleo"][0]
+    assert cleo["days"] == {"mon": 45, "tue": 45, "wed": 45, "thu": 45, "fri": 45, "sat": 120, "sun": 120}
+
+
+def test_edit_kid_per_day_and_pin(env):
+    client, app, svc, admin, tv, k1 = env
+    login(client)
+    data = {"name": "Anna", "color": "#4f7cff", "mode": "per_day", "pin": "5555"}
+    data.update({d: str(i * 10) for i, d in enumerate(("mon", "tue", "wed", "thu", "fri", "sat", "sun"), 1)})
+    post(client, f"/admin/kids/{k1}", data, page=f"/admin/kids/{k1}")
+    assert svc.get_kid(k1)["days"]["sun"] == 70
+    svc.verify_kid_pin(k1, "5555")
+
+
+def test_invalid_kid_form_shows_error(env):
+    client, *_ = env
+    login(client)
+    r = post(client, "/admin/kids/new", {"name": "", "pin": "12", "color": "#22aa66", "mode": "daily",
+                                          "daily": "60"}, page="/admin/kids/new")
+    assert r.status_code == 422 and "Name must be" in r.text
+
+
+def test_override_add_and_remove(env):
+    client, app, svc, admin, tv, k1 = env
+    login(client)
+    post(client, f"/admin/kids/{k1}/override", {"date": "2026-12-14", "minutes": "10"}, page=f"/admin/kids/{k1}")
+    assert svc.remaining_seconds(k1) == 600
+    post(client, f"/admin/kids/{k1}/override", {"date": "2026-12-14", "minutes": ""}, page=f"/admin/kids/{k1}")
+    assert svc.remaining_seconds(k1) == 3600
+
+
+def test_devices_add_with_two_macs(env):
+    client, app, svc, *_ = env
+    login(client)
+    post(client, "/admin/devices/new", {"name": "Console", "macs": "11:22:33:44:55:66\n11-22-33-44-55-67"},
+         page="/admin/devices/new")
+    console = [d for d in svc.list_devices() if d["name"] == "Console"][0]
+    assert console["macs"] == ["11-22-33-44-55-66", "11-22-33-44-55-67"]
+
+
+def test_devices_page_offers_router_clients(env):
+    client, app, *_ = env
+    app.state.sync.reconcile()
+    login(client)
+    assert "Kids tablet" in client.get("/admin/devices/new").text
+
+
+def test_bedtime_form(env):
+    client, app, svc, *_ = env
+    login(client)
+    data = {}
+    for d in range(7):
+        data[f"start_{d}"], data[f"end_{d}"] = "20:30", "07:00"
+    data["enabled_0"] = "on"
+    post(client, "/admin/bedtime", data, page="/admin/bedtime")
+    bts = svc.get_bedtimes()
+    assert bts[0].enabled and not bts[1].enabled
+
+
+def test_add_admin_and_last_admin_refused(env):
+    client, app, svc, admin, *_ = env
+    login(client)
+    post(client, "/admin/admins", {"action": "create", "username": "dad", "password": "dad password"},
+         page="/admin/admins")
+    assert [a["username"] for a in svc.list_admins()] == ["dad", "mum"]
+    dad = [a for a in svc.list_admins() if a["username"] == "dad"][0]
+    post(client, "/admin/admins", {"action": "delete", "admin_id": str(dad["id"])}, page="/admin/admins")
+    r = post(client, "/admin/admins", {"action": "delete", "admin_id": str(admin.id)}, page="/admin/admins")
+    assert len(svc.list_admins()) == 1
+    assert "last admin" in client.get(r.headers["location"]).text
+
+
+def test_old_cookie_rejected_after_password_change(env):
+    client, app, svc, admin, *_ = env
+    login(client)
+    svc.change_password(admin.id, "brand new pass", admin)
+    assert client.get("/admin", follow_redirects=False).status_code == 303
+
+
+def test_change_own_password(env):
+    client, app, svc, *_ = env
+    login(client)
+    r = post(client, "/admin/account", {"current": "correct horse", "new": "even better pass",
+                                         "confirm": "even better pass"}, page="/admin/account")
+    assert r.status_code == 303
+    # still logged in after changing own password
+    assert client.get("/admin", follow_redirects=False).status_code == 200
+    svc.authenticate("mum", "even better pass")
+
+
+def test_history_shows_stats(env, clock):
+    client, app, svc, admin, tv, k1 = env
+    sid = svc.start_session(k1, tv, "1111")
+    clock.advance(25 * 60)
+    svc.stop_session(sid, pin="1111")
+    login(client)
+    html = client.get("/admin/history?period=today").text
+    assert re.search(r"Anna.*?25 min", html, re.S)
+    assert "session_start" not in html  # actions are shown in words
+    assert "Started watching" in html
+
+
+def test_sync_pause_and_resume(env):
+    client, app, svc, *_ = env
+    login(client)
+    post(client, "/admin/sync/pause", {})
+    assert app.state.sync.paused_until() is not None
+    assert "Router sync is paused" in client.get("/admin").text
+    post(client, "/admin/sync/resume", {})
+    assert app.state.sync.paused_until() is None
+
+
+def test_force_enable(env):
+    client, app, svc, *_ = env
+    router = app.state.router
+    router.blacklist["11-11-11-11-11-11"] = "other"
+    app.state.sync.reconcile()
+    login(client)
+    assert "Turn on anyway" in client.get("/admin").text
+    post(client, "/admin/sync/force-enable", {})
+    app.state.sync.reconcile()
+    assert router.enabled
+
+
+def test_fake_router_panel_shown(env):
+    client, app, *_ = env
+    app.state.sync.reconcile()
+    login(client)
+    html = client.get("/admin").text
+    assert "Fake router" in html and "AA-BB-CC-DD-EE-01" in html
+
+
+def test_admin_post_without_csrf_rejected(env):
+    client, app, svc, admin, tv, k1 = env
+    login(client)
+    r = client.post(f"/admin/device/{tv}/unlock", data={})
+    assert r.status_code == 400
+    assert svc.device_state(tv)["state"] == "blocked"
