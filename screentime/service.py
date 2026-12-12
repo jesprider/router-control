@@ -559,6 +559,12 @@ class ScreenTime:
             out[r["mac"]] = not open_
         return out
 
+    def next_planned_end(self) -> int | None:
+        """The earliest planned end of any running session or unlock."""
+        row = self.db.one("SELECT MIN(t) AS t FROM (SELECT planned_end_at AS t FROM sessions WHERE ended_at IS NULL "
+                          "UNION ALL SELECT planned_end_at FROM unlocks WHERE ended_at IS NULL)")
+        return row["t"] if row else None
+
     def mac_rows(self) -> list[dict]:
         return [dict(r) for r in self.db.query(
             "SELECT m.*, d.name AS device_name FROM device_macs m JOIN devices d ON d.id = m.device_id")]

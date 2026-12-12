@@ -41,6 +41,8 @@ ACTION_LABELS = {
     "sync_pause": "Paused router sync",
     "sync_resume": "Resumed router sync",
     "access_control_force_enable": "Turned on Access Control anyway",
+    "router_error": "Router not responding",
+    "router_recovered": "Router back in sync",
 }
 
 END_REASONS = {
@@ -449,6 +451,8 @@ def _describe(item: dict, tz) -> str:
         parts.append(f"{d['weekday'].title()} " + (f"{d['start']}–{d['end']}" if d.get("enabled") else "off"))
     elif a in ("admin_create", "admin_delete", "admin_password_change"):
         parts.append(d.get("username", ""))
+    elif a == "router_error":
+        parts.append(d.get("error", ""))
     elif a in ("device_create", "device_update", "device_delete"):
         parts.append(d.get("name", ""))
     return " · ".join(p for p in parts if p)

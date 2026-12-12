@@ -27,11 +27,11 @@ class _Conn:
             raise RouterError(self._scrub(f"{type(e).__name__}: {e}")) from None
 
     def access_control(self) -> AccessControl:
-        ac = self._call(self._lib.get_access_control)
-        return AccessControl(bool(ac.enable), ac.mode)
+        return self._call(lambda: (lambda ac: AccessControl(bool(ac.enable), ac.mode))(
+            self._lib.get_access_control()))
 
     def blocked_macs(self) -> set[str]:
-        return {normalize_mac(str(d.macaddr)) for d in self._call(self._lib.get_blocked_devices)}
+        return self._call(lambda: {normalize_mac(str(d.macaddr)) for d in self._lib.get_blocked_devices()})
 
     def block(self, mac: str, name: str) -> None:
         self._call(self._lib.block_device, mac, name)

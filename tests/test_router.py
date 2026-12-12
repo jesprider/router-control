@@ -211,3 +211,55 @@ def test_tplink_adapter_scrubs_password_from_errors():
             with client.connect():
                 pass
     assert "secretpw" not in str(e.value)
+
+
+# ---------- final review fixes ----------
+
+def test_unexpected_error_marks_unhealthy(sync, router, tv):
+    sync.reconcile()
+    assert sync.health.ok
+
+    def boom():
+        raise ValueError("garbled response")
+    router.blocked_macs = boom
+    sync.reconcile()
+    assert not sync.health.ok and sync.health.alert == "unreachable"
+
+
+def test_router_errors_logged_once_and_recovery_logged(sync, router, svc, tv):
+    from screentime import audit
+    router.fail = True
+    sync.reconcile()
+    sync.reconcile()
+    router.fail = False
+    sync.reconcile()
+    actions = [r["action"] for r in audit.query(svc.db, actor_type="system")]
+    assert actions.count("router_error") == 1
+    assert actions.count("router_recovered") == 1
+
+
+def test_next_wait_shortened_before_session_end(svc, sync, kid1, tv, clock):
+    svc.start_session(kid1, tv, "1111")
+    sync.reconcile()
+    assert sync.next_wait() == 60
+    clock.advance(60 * 60 - 20)
+    assert sync.next_wait() <= 21
+
+
+def test_device_created_mid_reconcile_is_not_wrongly_marked_preexisting(svc, sync, router, admin):
+    original = svc.mac_rows
+    created = []
+
+    def rows_then_create():
+        rows = original()
+        if not created:
+            created.append(svc.create_device("Late TV", ["11:11:11:11:11:11"], admin))
+        return rows
+    svc.mac_rows = rows_then_create
+    sync.reconcile()
+    svc.mac_rows = original
+    sync.reconcile()
+    assert "11-11-11-11-11-11" in router.blacklist
+    svc.delete_device(created[0], admin)
+    sync.reconcile()
+    assert "11-11-11-11-11-11" not in router.blacklist

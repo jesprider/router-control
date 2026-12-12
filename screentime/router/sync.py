@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from .. import audit
 from ..clock import Clock
 from ..db import Database
-from ..service import Actor, ScreenTime
+from ..service import SYSTEM, Actor, ScreenTime
 from .base import ClientInfo, RouterClient, RouterError
 
 log = logging.getLogger(__name__)
@@ -54,6 +54,7 @@ class RouterSync:
         self.health = Health()
         self.clients: list[ClientInfo] = []
         self._failures = 0
+        self._in_error = False
         self._run_lock = threading.Lock()
         self._wake = threading.Event()
         self._stop = threading.Event()
@@ -87,9 +88,12 @@ class RouterSync:
         self._wake.set()
 
     def next_wait(self) -> int:
-        if self._failures == 0:
-            return self.interval
-        return BACKOFF[min(self._failures, len(BACKOFF)) - 1]
+        wait = self.interval if self._failures == 0 else BACKOFF[min(self._failures, len(BACKOFF)) - 1]
+        upcoming = self.service.next_planned_end()
+        if upcoming is not None:
+            # Wake right after the next session/unlock ends so the device is locked on time.
+            wait = min(wait, max(1, upcoming - self.clock.now() + 1))
+        return wait
 
     # ---------------------------------------------------------------- reconcile
 
@@ -113,12 +117,23 @@ class RouterSync:
                 self.db.set_state(PAUSE_KEY, None)  # pause expired
             try:
                 self._reconcile_once()
-                self._failures = 0
-            except RouterError as e:
+            except Exception as e:  # RouterError or anything unexpected: never report "in sync"
+                detail = str(e) if isinstance(e, RouterError) else f"unexpected {type(e).__name__}"
                 self._failures += 1
                 self._set(False, "unreachable")
-                self.health.message = f"{MESSAGES['unreachable']} ({e})"
-                log.warning("router sync failed: %s", e)
+                self.health.message = f"{MESSAGES['unreachable']} ({detail})"
+                if isinstance(e, RouterError):
+                    log.warning("router sync failed: %s", e)
+                else:
+                    log.exception("unexpected error in router sync")
+                if not self._in_error:
+                    self._in_error = True
+                    audit.log(self.db, self.clock.now(), SYSTEM, "router_error", error=detail)
+                return self.health
+            self._failures = 0
+            if self._in_error:
+                self._in_error = False
+                audit.log(self.db, self.clock.now(), SYSTEM, "router_recovered")
             return self.health
 
     def _reconcile_once(self) -> None:
@@ -131,6 +146,10 @@ class RouterSync:
                     self.service.mark_preexisting(r["id"], r["mac"] in blocked)
                     r["preexisting_block"] = int(r["mac"] in blocked)
             desired = self.service.controlled_macs()
+            # A device added since mac_rows() has no recorded "was it already blocked?" yet:
+            # leave it for the next run rather than block it and lose that information.
+            known = {r["mac"] for r in rows if not r["released"]}
+            desired = {mac: block for mac, block in desired.items() if mac in known}
 
             if ac.mode == "whitelist":
                 self._set(False, "whitelist")
@@ -185,6 +204,5 @@ class RouterSync:
                 self.reconcile()
             except Exception:  # never let the loop die
                 log.exception("unexpected error in router sync")
-                self._failures += 1
             self._wake.wait(self.next_wait())
             self._wake.clear()
