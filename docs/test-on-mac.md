@@ -51,7 +51,7 @@ docker exec -it screentime screentime create-admin <your-name>
 
 Open http://localhost:8080/admin. Other devices on your network can reach it at `http://<your-Mac's-IP>:8080`.
 
-**What the app changes on the router.** On its first sync, if Access Control is off and the blacklist is empty, the app turns Access Control on in **blacklist** mode. With an empty blacklist, nothing gets blocked. If there are already devices on the blacklist, it waits and shows **Turn on anyway** on the Now page. If Access Control is in whitelist mode, the app changes nothing.
+**What the app changes on the router.** On its first sync, if Access Control is off and the blacklist is empty, the app turns Access Control on in **blacklist** mode. With an empty blacklist, nothing gets blocked. If there are already devices on the blacklist, it waits and shows **Turn on anyway** on the admin **Router** page. If Access Control is in whitelist mode, the app changes nothing.
 
 ## 5. Try it with one device
 
@@ -62,7 +62,7 @@ Use your phone for the first test, not the TV, so a mistake costs nothing.
 3. **Stop**, or let a short allowance run out. The device should go back on the blacklist.
 4. On the admin **Now** page, test **Unlock** and **Lock**.
 
-To look at the router's web page while the app runs, press **⏸ Pause router sync** first. Otherwise each sign-in kicks the other out.
+To look at the router's web page while the app runs, press **⏸ Pause router sync** on the admin **Router** page first. Otherwise each sign-in kicks the other out.
 
 ## 6. Stop and clean up
 

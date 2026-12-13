@@ -110,19 +110,19 @@ docker exec -it screentime screentime reset-password mum
 
 ## 7. Switch to the real router
 
-Do this when you're ready. Until then, the **Fake router** panel at the bottom of the admin **Now** page shows what would happen.
+Do this when you're ready. Until then, the **Fake router** panel on the admin **Router** page shows what would happen.
 
 1. In the Archer C80 web UI, consider turning on **Local Management via HTTPS** (under System Tools / Administration). Then set `ROUTER_USE_HTTPS=true`.
 2. Check **Advanced → Security → Access Control** in the router:
    - If it's in **whitelist** mode, the app won't touch it, and it shows a warning. Switch it to blacklist yourself.
-   - If its blacklist already has other devices, the app won't turn Access Control on without your OK. It shows a **Turn on anyway** button on the Now page.
+   - If its blacklist already has other devices, the app won't turn Access Control on without your OK. It shows a **Turn on anyway** button on the **Router** page.
 3. Change the environment to `ROUTER_MODE=tplink` and `ROUTER_PASSWORD=<router admin password>`, then **Down** and **Up** the compose file. To check the login first without changing anything, run `docker exec screentime screentime router-check`.
 4. Check on the **Now** page that there's no red banner. Within a minute the TV should show up on the router's Access Control blacklist, named `screentime: Living room TV`.
 5. Test with the TV: press **Unlock** and check it has internet, then press **Lock** and check it doesn't.
 
 **Things to know:**
 
-- **One login at a time.** The router allows only one login to its web page. The app logs in briefly about once a minute, so if you open the router's web page you may get signed out. Press **⏸ Pause router sync** on the Now page first. That gives you 15 minutes, and sync resumes by itself afterwards.
+- **One login at a time.** The router allows only one login to its web page. The app logs in briefly about once a minute, so if you open the router's web page you may get signed out. Press **⏸ Pause router sync** on the **Router** page first. That gives you 15 minutes, and sync resumes by itself afterwards.
 - **Unofficial interface.** The app uses an unofficial library to talk to the router. After a router firmware update, check that the Now page has no red banner.
 
 ## 8. Backups, updates and troubleshooting
