@@ -23,6 +23,6 @@ services:
     # Run as your OMV user so files in the data folder belong to you (see `id youruser`).
     user: "${PUID:-1000}:${PGID:-100}"
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "${APP_PORT:-8700}:8080"
     volumes:
       - ${DATA_DIR_HOST:-./data}:/data

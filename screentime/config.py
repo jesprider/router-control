@@ -28,7 +28,7 @@ class Settings:
     router_use_https: bool
     router_verify_ssl: bool
     secret_key: str
-    app_port: int = 8080
+    app_port: int = 8700
     reconcile_interval: int = 60
     backup_keep: int = 14
 
@@ -60,7 +60,7 @@ class Settings:
             router_use_https=_bool(env.get("ROUTER_USE_HTTPS"), False),
             router_verify_ssl=_bool(env.get("ROUTER_VERIFY_SSL"), False),
             secret_key=env.get("SECRET_KEY") or _stored_secret(data_dir),
-            app_port=int(env.get("APP_PORT", "8080")),
+            app_port=int(env.get("APP_PORT", "8700")),
             reconcile_interval=int(env.get("RECONCILE_INTERVAL", "60")),
             backup_keep=int(env.get("BACKUP_KEEP", "14") or "14"),
         )

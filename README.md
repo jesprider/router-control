@@ -56,10 +56,10 @@ Run it locally with the fake router and demo data:
 export DATA_DIR=./data
 uv run screentime seed-demo
 uv run screentime create-admin mum
-uv run screentime serve --port 8080 --reload
+uv run screentime serve --port 8700 --reload
 ```
 
-The demo data adds two kids: Anna (PIN 1111) and Ben (PIN 2222). Then open http://localhost:8080. The admin **Router** page has a "Fake router" panel that shows what the router's blacklist would look like.
+The demo data adds two kids: Anna (PIN 1111) and Ben (PIN 2222). Then open http://localhost:8700. The admin **Router** page has a "Fake router" panel that shows what the router's blacklist would look like.
 
 ### Layout
 

@@ -42,14 +42,14 @@ If it fails, the error message never contains your password, so it's safe to sha
 ## 4. Run the app
 
 ```bash
-mkdir -p data && docker run -d --name screentime -p 8080:8080 --env-file .env -v "$PWD/data:/data" --user "$(id -u):$(id -g)" router-control:local
+mkdir -p data && docker run -d --name screentime -p 8700:8080 --env-file .env -v "$PWD/data:/data" --user "$(id -u):$(id -g)" router-control:local
 ```
 
 ```bash
 docker exec -it screentime screentime create-admin <your-name>
 ```
 
-Open http://localhost:8080/admin. Other devices on your network can reach it at `http://<your-Mac's-IP>:8080`.
+Open http://localhost:8700/admin. Other devices on your network can reach it at `http://<your-Mac's-IP>:8700`.
 
 **What the app changes on the router.** On its first sync, if Access Control is off and the blacklist is empty, the app turns Access Control on in **blacklist** mode. With an empty blacklist, nothing gets blocked. If there are already devices on the blacklist, it waits and shows **Turn on anyway** on the admin **Router** page. If Access Control is in whitelist mode, the app changes nothing.
 
@@ -58,7 +58,7 @@ Open http://localhost:8080/admin. Other devices on your network can reach it at 
 Use your phone for the first test, not the TV, so a mistake costs nothing.
 
 1. **Devices → Add device:** tick it in the list of devices the router sees. Within a minute the router's Access Control blacklist should show `screentime: <name>`, and the device loses internet.
-2. **Kids → Add kid**, then on the kids' page (http://localhost:8080/) start a session on that device. Internet should come back within a few seconds.
+2. **Kids → Add kid**, then on the kids' page (http://localhost:8700/) start a session on that device. Internet should come back within a few seconds.
 3. **Stop**, or let a short allowance run out. The device should go back on the blacklist.
 4. On the admin **Now** page, test **Unlock** and **Lock**.
 

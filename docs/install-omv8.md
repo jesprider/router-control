@@ -67,7 +67,7 @@ In **Services → Compose → Files**, click **+ (Add)**:
         SECRET_KEY: ${SECRET_KEY:-}
       user: "${PUID:-1000}:${PGID:-100}"
       ports:
-        - "${APP_PORT:-8080}:8080"
+        - "${APP_PORT:-8700}:8080"
       volumes:
         - ${DATA_DIR_HOST}:/data
   ```
@@ -82,7 +82,7 @@ In **Services → Compose → Files**, click **+ (Add)**:
   ROUTER_USE_HTTPS=false
   ROUTER_VERIFY_SSL=false
   TZ=Europe/Berlin
-  APP_PORT=8080
+  APP_PORT=8700
   DATA_DIR_HOST=/srv/dev-disk-by-uuid-XXXX/appdata/screentime
   PUID=1000
   PGID=100
@@ -90,7 +90,7 @@ In **Services → Compose → Files**, click **+ (Add)**:
 
 Save it, select the file, and click **Up**. Check the container is `healthy` under **Services → Compose → Containers**, or with `docker ps`.
 
-> Port 8080 already taken (by Immich or something else)? Change `APP_PORT`, for example to `8090`.
+> Port 8700 already taken? Change `APP_PORT` to another free port, for example `8701`.
 
 ## 5. Create the first admin
 
@@ -100,7 +100,7 @@ There is no sign-up page, so nobody on the network can create an admin account. 
 docker exec -it screentime screentime create-admin mum
 ```
 
-It asks for a password of at least 8 characters. Then open `http://SERVER-IP:8080/admin` and log in. Add more parents from the app's **Admins** tab.
+It asks for a password of at least 8 characters. Then open `http://SERVER-IP:8700/admin` and log in. Add more parents from the app's **Admins** tab.
 
 If someone forgets their password:
 
@@ -115,7 +115,7 @@ docker exec -it screentime screentime reset-password mum
 3. In the app, open **Devices → Add device**. Name it, for example "Living room TV", and tick it in the list of devices the router sees, or type its MAC. If the TV can use both Wi-Fi and a network cable, add **both** MACs. Otherwise plugging in a cable gets around the block.
 4. **Kids → Add kid:** name, colour, a 4–8 digit PIN, and the daily allowance. That can be the same every day, weekdays/weekend, or per day.
 5. **Bedtime:** set the hours when no session can start.
-6. On the kids' tablet or phone, open `http://SERVER-IP:8080/` and add it to the home screen ("Add to Home Screen" in the browser's share menu).
+6. On the kids' tablet or phone, open `http://SERVER-IP:8700/` and add it to the home screen ("Add to Home Screen" in the browser's share menu).
 
 ## 7. Switch to the real router
 
