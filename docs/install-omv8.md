@@ -36,7 +36,7 @@ The app keeps everything (its SQLite database and generated secret) in one folde
 
 The image is built automatically by GitHub Actions each time you push to `main` (see `.github/workflows/docker.yml`). It's published at `ghcr.io/jesprider/router-control:latest` (a fork publishes under its own username).
 
-- GitHub makes new packages **private**. Either make it public (on GitHub, open your profile, then **Packages → router-control → Package settings → Change visibility**), or log the server in once with a GitHub token that has `read:packages`:
+- The image of a public repository is public, so there's nothing to do. If your fork is private, its image is private too: either make it public (on GitHub, open your profile, then **Packages → router-control → Package settings → Change visibility**), or log the server in once with a GitHub token that has `read:packages`:
   ```bash
   docker login ghcr.io -u <your-github-username>
   ```
