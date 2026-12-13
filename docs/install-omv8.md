@@ -34,7 +34,7 @@ The app keeps everything (its SQLite database and generated secret) in one folde
 
 ## 3. Get the image
 
-The image is built automatically by GitHub Actions each time you push to `main` (see `.github/workflows/docker.yml`). It's published at `ghcr.io/<your-github-username>/router-control:latest`.
+The image is built automatically by GitHub Actions each time you push to `main` (see `.github/workflows/docker.yml`). It's published at `ghcr.io/jesprider/router-control:latest` (a fork publishes under its own username).
 
 - GitHub makes new packages **private**. Either make it public (on GitHub, open your profile, then **Packages → router-control → Package settings → Change visibility**), or log the server in once with a GitHub token that has `read:packages`:
   ```bash
@@ -47,12 +47,12 @@ The image is built automatically by GitHub Actions each time you push to `main` 
 In **Services → Compose → Files**, click **+ (Add)**:
 
 - **Name:** `screentime`
-- **File:** paste the following, with `OWNER` replaced by your GitHub username in lowercase:
+- **File:** paste the following:
 
   ```yaml
   services:
     screentime:
-      image: ghcr.io/OWNER/router-control:latest
+      image: ghcr.io/jesprider/router-control:latest
       container_name: screentime
       restart: unless-stopped
       env_file: .env
