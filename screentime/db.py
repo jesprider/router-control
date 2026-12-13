@@ -169,6 +169,15 @@ class Database:
         with self._lock:
             return self._conn.execute(sql, params).fetchone()
 
+    def backup_to(self, target: sqlite3.Connection) -> None:
+        """Copy the whole database (including what is still in the WAL) into ``target``."""
+        with self._lock:
+            self._conn.backup(target)
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
     def get_state(self, key: str, default: str | None = None) -> str | None:
         row = self.one("SELECT value FROM app_state WHERE key = ?", (key,))
         return row["value"] if row else default

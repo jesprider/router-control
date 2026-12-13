@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
+from ..backup import BackupScheduler
 from ..clock import Clock, SystemClock, hhmm
 from ..config import Settings
 from ..db import Database
@@ -43,14 +44,17 @@ def create_app(settings: Settings, *, clock: Clock | None = None, router: Router
     router = router or make_router(settings)
     sync = RouterSync(service, router, clock, db, interval=settings.reconcile_interval)
     service.on_change = sync.trigger
+    backups = BackupScheduler(db, settings.backup_dir, clock, settings.tz, settings.backup_keep)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if start_sync:
             sync.start()
+            backups.start()
         yield
         if start_sync:
             sync.stop()
+            backups.stop()
 
     app = FastAPI(title="Screen time", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, session_cookie="screentime",
@@ -58,6 +62,7 @@ def create_app(settings: Settings, *, clock: Clock | None = None, router: Router
     app.state.settings = settings
     app.state.service = service
     app.state.sync = sync
+    app.state.backups = backups
     app.state.router = router
 
     templates = Jinja2Templates(directory=str(HERE / "templates"))

@@ -30,6 +30,11 @@ class Settings:
     secret_key: str
     app_port: int = 8080
     reconcile_interval: int = 60
+    backup_keep: int = 14
+
+    @property
+    def backup_dir(self) -> Path:
+        return self.data_dir / "backups"
 
     def __repr__(self) -> str:  # never print secrets
         return f"Settings(data_dir={self.data_dir}, router_mode={self.router_mode}, router_host={self.router_host})"
@@ -57,6 +62,7 @@ class Settings:
             secret_key=env.get("SECRET_KEY") or _stored_secret(data_dir),
             app_port=int(env.get("APP_PORT", "8080")),
             reconcile_interval=int(env.get("RECONCILE_INTERVAL", "60")),
+            backup_keep=int(env.get("BACKUP_KEEP", "14") or "14"),
         )
 
 

@@ -1,5 +1,5 @@
 """Command line: ``screentime create-admin NAME``, ``reset-password NAME``, ``serve``, ``seed-demo``,
-``router-check``."""
+``router-check``, ``backup``, ``restore``."""
 
 from __future__ import annotations
 
@@ -59,6 +59,38 @@ def router_check(router) -> int:
     return 0
 
 
+def _backup_cmd(args) -> int:
+    from . import backup
+
+    settings = Settings.from_env()
+    now = SystemClock().now()
+    try:
+        if args.cmd == "backup" and args.list:
+            items = backup.list_backups(settings.backup_dir)
+            if not items:
+                print(f"No backups yet in {settings.backup_dir}")
+            for b in items:
+                print(f"{b.name}  ({b.stat().st_size // 1024} KB)")
+        elif args.cmd == "backup":
+            db = Database(settings.db_path)
+            try:
+                path = backup.manual_backup(db, settings.backup_dir, now, settings.tz)
+            finally:
+                db.close()
+            print(f"Backup written: {path.name} (in {settings.backup_dir})")
+        else:
+            src = backup.find(settings.backup_dir, args.backup)
+            safety = backup.restore(src, settings.db_path, settings.backup_dir, now, settings.tz, force=args.force)
+            print(f"Restored {src.name}.")
+            if safety:
+                print(f"The database as it was before is saved as {safety.name}.")
+            print("Start the app again.")
+    except backup.BackupError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="screentime")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -72,7 +104,15 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--reload", action="store_true")
     sub.add_parser("seed-demo", help="add demo kids and a TV (for trying the app with the fake router)")
     sub.add_parser("router-check", help="log in to the router and show its state, changing nothing")
+    bk = sub.add_parser("backup", help="save a copy of the database now (safe while the app runs)")
+    bk.add_argument("--list", action="store_true", help="list the backups instead")
+    rs = sub.add_parser("restore", help="replace the database with a backup (stop the app first)")
+    rs.add_argument("backup", help="backup file name (see `backup --list`) or path")
+    rs.add_argument("--force", action="store_true", help="restore even if the app looks like it's running")
     args = p.parse_args(argv)
+
+    if args.cmd in ("backup", "restore"):
+        return _backup_cmd(args)
 
     if args.cmd == "router-check":
         from .router import make_router
@@ -86,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         uvicorn.run("screentime.web.app:build", factory=True, host=args.host, port=port, reload=args.reload)
         return 0
 
+    svc = None
     try:
         svc = _service()
         setup = Actor("system", None, "command line")
@@ -109,6 +150,9 @@ def main(argv: list[str] | None = None) -> int:
     except RuleError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
+    finally:
+        if svc is not None:
+            svc.db.close()
     return 0
 
 

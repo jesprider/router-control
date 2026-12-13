@@ -76,6 +76,18 @@ Access Control stays on with whatever blacklist is left. If you want it off, tur
 
 To move to OMV later and keep your kids, admins and history, copy the `data` folder into the OMV data folder before the first start there.
 
+## Backups
+
+The app saves a daily copy to `data/backups/` by itself. To make one now, or to restore:
+
+```bash
+docker exec screentime screentime backup
+```
+
+```bash
+docker stop screentime && docker run --rm -v "$PWD/data:/data" --user "$(id -u):$(id -g)" router-control:local screentime restore <name-from-data/backups> && docker start screentime
+```
+
 ## Logs
 
 ```bash

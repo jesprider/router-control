@@ -71,7 +71,8 @@ screentime/
   db.py           SQLite schema and migrations
   router/         RouterClient interface, fake router, TP-Link C80 adapter, background sync
   web/            FastAPI routes and Jinja templates (kids' screen and admin area)
-  cli.py          create-admin, reset-password, serve, seed-demo, router-check
+  cli.py          create-admin, reset-password, serve, seed-demo, router-check, backup, restore
+  backup.py       daily backups, on-demand copies, restore
 tests/
 ```
 

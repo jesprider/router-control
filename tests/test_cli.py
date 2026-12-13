@@ -2,7 +2,7 @@ import io
 
 from screentime import cli
 from screentime.db import Database
-from screentime.service import ScreenTime
+from screentime.service import Actor, ScreenTime
 from screentime.clock import SystemClock
 
 from .conftest import TZ
@@ -76,3 +76,33 @@ def test_router_check_command_uses_settings(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("ROUTER_MODE", "fake")
     assert run(tmp_path, monkeypatch, ["router-check"]) == 0
     assert "Access Control: off" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- backup / restore
+
+def test_backup_list_and_restore(tmp_path, monkeypatch, capsys):
+    run(tmp_path, monkeypatch, ["seed-demo"])
+    assert run(tmp_path, monkeypatch, ["backup"]) == 0
+    out = capsys.readouterr().out
+    name = out.split("Backup written: ")[1].split()[0]
+    assert (tmp_path / "backups" / name).is_file()
+
+    s = svc(tmp_path)
+    s.delete_kid(s.list_kids()[0]["id"], Actor("system", None, "test"))
+    s.db.close()
+    check = svc(tmp_path)
+    assert len(check.list_kids()) == 1
+    check.db.close()
+
+    assert run(tmp_path, monkeypatch, ["backup", "--list"]) == 0
+    assert name in capsys.readouterr().out
+
+    assert run(tmp_path, monkeypatch, ["restore", name]) == 0
+    out = capsys.readouterr().out
+    assert "Restored" in out and "before-restore-" in out
+    assert len(svc(tmp_path).list_kids()) == 2
+
+
+def test_restore_unknown_backup(tmp_path, monkeypatch, capsys):
+    assert run(tmp_path, monkeypatch, ["restore", "nope"]) == 1
+    assert "No backup called" in capsys.readouterr().err

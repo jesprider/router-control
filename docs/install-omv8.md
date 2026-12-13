@@ -128,12 +128,39 @@ Do this when you're ready. Until then, the **Fake router** panel on the admin **
 ## 8. Backups, updates and troubleshooting
 
 **Backups**
-- Copy the `screentime` data folder. The database is `screentime.db`.
-- Stop the container first, or copy all of `screentime.db`, `screentime.db-wal` and `screentime.db-shm` together.
+
+The app backs itself up. Once a day (when it starts, and within an hour after midnight) it saves a copy of the database to `backups/` in the data folder, as `daily-YYYY-MM-DD.db`. It keeps the newest 14; set `BACKUP_KEEP` to change that, or to `0` to turn it off.
+
+- **Copy on demand**, for example before an update. This is safe while the app runs, and these copies are never deleted by the app:
+  `docker exec screentime screentime backup`
+- **List backups:** `docker exec screentime screentime backup --list`
+- **Off the disk.** `backups/` lives on the same disk as the app. Add the screentime data folder to your OMV backup (for example the **Backup** plugin or rsnapshot) so a copy also lands on another disk. Back up the `backups/` folder, not the live `screentime.db`: a copy of the live file taken while the app writes can be incomplete.
+
+What's in the data folder:
+
+| File | What it is |
+|---|---|
+| `screentime.db` (`-wal`, `-shm`) | everything: kids, devices, sessions, admins, history |
+| `backups/` | the copies above |
+| `secret_key` | signs login cookies; if lost, everyone just logs in again |
+
+**Restore**
+
+1. Stop the app: **Services → Compose → Files → Down**, or `docker compose down` in the compose folder.
+2. Restore a backup (pick a name from the `backups/` folder):
+   ```bash
+   docker compose run --rm screentime screentime restore daily-2026-12-14.db
+   ```
+   It checks the backup is intact first, and saves the current database as `before-restore-….db`, so a restore can be undone the same way. It refuses while the app is still running.
+3. Start the app: **Up**. Within seconds the router is brought in line with the restored state.
+
+**Restarts**
+
+Nothing is lost on a restart or reboot: everything is saved as it happens. A session that should have ended while the app was down is closed at its planned end, so no time is charged for the downtime, and the router is synced as soon as the app starts. While the app is down the router keeps whatever it had: a TV that was unlocked stays online until the app is back.
 
 **Updates**
 - In **Services → Compose → Files**, select the file and click **Pull**, then **Up**.
-- Over SSH: `docker compose pull && docker compose up -d` in the compose folder.
+- Over SSH: `docker compose exec screentime screentime backup && docker compose pull && docker compose up -d` in the compose folder.
 - Database changes are applied automatically when the app starts.
 
 **Logs**
