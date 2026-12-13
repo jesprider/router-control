@@ -17,7 +17,7 @@
 
 <section class="card">
   <h2>Stats · {{ s_date }}{% if s_date != e_date %} – {{ e_date }}{% endif %}</h2>
-  <table>
+  <div class="table-scroll"><table>
     <tr><th>Who</th><th class="num">Time used</th><th class="num">Bonus</th></tr>
     {% for k in stats.kids %}
     <tr>
@@ -40,7 +40,7 @@
       <td class="num">{{ ('gave %+d min' % a.bonus_given_min) if a.bonus_given_min else '—' }}</td>
     </tr>
     {% endfor %}
-  </table>
+  </table></div>
 </section>
 
 <section class="card">
@@ -56,7 +56,7 @@
       </select>
     </form>
   </div>
-  <table>
+  <div class="table-scroll"><table>
     <tr><th>When</th><th>Who</th><th>What</th><th>Device</th></tr>
     {% for e in log %}
     <tr>
@@ -68,7 +68,7 @@
     {% else %}
     <tr><td colspan="4" class="muted">Nothing in this period.</td></tr>
     {% endfor %}
-  </table>
+  </table></div>
   <p class="small muted">The log keeps one year of history.</p>
 </section>
 {% endblock %}

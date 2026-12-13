@@ -197,7 +197,8 @@ def test_history_shows_stats(env, clock):
 def test_sync_pause_and_resume(env):
     client, app, svc, *_ = env
     login(client)
-    post(client, "/admin/sync/pause", {})
+    r = post(client, "/admin/sync/pause", {}, page="/admin/router")
+    assert r.headers["location"] == "/admin/router"
     assert app.state.sync.paused_until() is not None
     assert "Router sync is paused" in client.get("/admin").text
     post(client, "/admin/sync/resume", {})
@@ -210,8 +211,9 @@ def test_force_enable(env):
     router.blacklist["11-11-11-11-11-11"] = "other"
     app.state.sync.reconcile()
     login(client)
-    assert "Turn on anyway" in client.get("/admin").text
-    post(client, "/admin/sync/force-enable", {})
+    assert "/admin/router" in client.get("/admin").text  # banner points to the Router page
+    assert "Turn on anyway" in client.get("/admin/router").text
+    post(client, "/admin/sync/force-enable", {}, page="/admin/router")
     app.state.sync.reconcile()
     assert router.enabled
 
@@ -220,8 +222,9 @@ def test_fake_router_panel_shown(env):
     client, app, *_ = env
     app.state.sync.reconcile()
     login(client)
-    html = client.get("/admin").text
+    html = client.get("/admin/router").text
     assert "Fake router" in html and "AA-BB-CC-DD-EE-01" in html
+    assert "Fake router" not in client.get("/admin").text
 
 
 def test_admin_post_without_csrf_rejected(env):
@@ -230,3 +233,36 @@ def test_admin_post_without_csrf_rejected(env):
     r = client.post(f"/admin/device/{tv}/unlock", data={})
     assert r.status_code == 400
     assert svc.device_state(tv)["state"] == "blocked"
+
+
+def test_router_page_shows_status_and_pause(env):
+    client, app, *_ = env
+    app.state.sync.reconcile()
+    login(client)
+    html = client.get("/admin/router").text
+    assert "Router in sync" in html and "Pause router sync" in html
+    assert "Living room TV" in html  # devices the router sees
+    assert "Pause router sync" not in client.get("/admin").text
+
+
+def test_now_page_device_controls(env):
+    client, app, svc, admin, tv, k1 = env
+    svc.start_session(k1, tv, "1111")
+    login(client)
+    html = client.get("/admin").text
+    # End session sits in the status line, next to the kid watching
+    status = html.split('class="dev-status"', 1)[1].split("</div>", 1)[0]
+    assert "Anna" in status and "End session" in status
+    # quick Lock / Unlock, and Unlock for… offers durations
+    actions = html.split('class="dev-actions"', 1)[1]
+    assert "Lock" in actions and "Unlock for" in actions
+    for m in ("30", "60", "120"):
+        assert f'name="minutes" value="{m}"' in actions
+
+
+def test_unlock_for_preset(env, clock):
+    client, app, svc, admin, tv, k1 = env
+    login(client)
+    post(client, f"/admin/device/{tv}/unlock", {"minutes": "30"})
+    st = svc.device_state(tv)
+    assert st["unlock"]["ends_at"] == clock.now() + 30 * 60

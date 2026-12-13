@@ -4,7 +4,7 @@
 <section class="card">
   <h2>Admins</h2>
   <p class="small muted">Everyone here has the same rights. Resetting a password or removing an admin logs them out everywhere.</p>
-  <table>
+  <div class="table-scroll"><table>
     {% for a in admins %}
     <tr>
       <td><strong>{{ a.username }}</strong>{% if a.id == admin.id %} <span class="chip">you</span>{% endif %}</td>
@@ -25,7 +25,7 @@
       </td>
     </tr>
     {% endfor %}
-  </table>
+  </table></div>
 </section>
 <section class="card">
   <h2>Add an admin</h2>

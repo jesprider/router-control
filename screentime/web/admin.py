@@ -16,6 +16,7 @@ router = APIRouter(prefix="/admin")
 
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 BONUS_BUTTONS = (15, 30, 60)
+UNLOCK_PRESETS = ((30, "30 min"), (60, "1 hour"), (120, "2 hours"))
 
 ACTION_LABELS = {
     "session_start": "Started watching",
@@ -99,9 +100,19 @@ def now_page(request: Request, admin: dict = Depends(require_admin)):
     svc = _svc(request)
     sync = request.app.state.sync
     kids = [svc.kid_status(k["id"]) for k in svc.list_kids()]
-    fake = request.app.state.router if request.app.state.settings.router_mode == "fake" else None
     return render(request, "admin_now.html", devices=svc.list_devices(), kids=kids, health=sync.health,
-                  paused_until=sync.paused_until(), fake=fake, bonus_buttons=BONUS_BUTTONS, tab="now")
+                  paused_until=sync.paused_until(), bonus_buttons=BONUS_BUTTONS,
+                  unlock_presets=UNLOCK_PRESETS, tab="now")
+
+
+@router.get("/router")
+def router_page(request: Request, admin: dict = Depends(require_admin)):
+    sync = request.app.state.sync
+    settings = request.app.state.settings
+    fake = request.app.state.router if settings.router_mode == "fake" else None
+    return render(request, "admin_router.html", health=sync.health, paused_until=sync.paused_until(),
+                  clients=sync.clients, fake=fake, router_host=settings.router_host,
+                  router_mode=settings.router_mode, tab="router")
 
 
 def _int_or_none(v: str) -> int | None:
@@ -168,21 +179,22 @@ def sync_pause(request: Request, csrf: str = Form(""), admin: dict = Depends(req
     check_csrf(request, csrf)
     request.app.state.sync.pause(admin_actor(admin), minutes=15)
     flash(request, "Router sync paused for 15 minutes. You can use the router's own web page now.", "ok")
-    return redirect("/admin")
+    return redirect("/admin/router")
 
 
 @router.post("/sync/resume")
-def sync_resume(request: Request, csrf: str = Form(""), admin: dict = Depends(require_admin)):
+def sync_resume(request: Request, back: str = Form("/admin/router"), csrf: str = Form(""),
+                admin: dict = Depends(require_admin)):
     check_csrf(request, csrf)
     request.app.state.sync.resume(admin_actor(admin))
-    return redirect("/admin")
+    return redirect(back if back.startswith("/admin") else "/admin/router")
 
 
 @router.post("/sync/force-enable")
 def sync_force(request: Request, csrf: str = Form(""), admin: dict = Depends(require_admin)):
     check_csrf(request, csrf)
     request.app.state.sync.force_enable(admin_actor(admin))
-    return redirect("/admin")
+    return redirect("/admin/router")
 
 
 # ------------------------------------------------------------------ kids

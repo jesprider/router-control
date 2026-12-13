@@ -4,7 +4,7 @@
 <section class="card">
   <div class="row"><h2>Controlled devices</h2><span class="spacer"></span><a class="btn btn-primary btn-sm" href="/admin/devices/new">+ Add device</a></div>
   <p class="small muted">These devices have no internet unless a kid is in a session or a parent unlocks them.</p>
-  <table>
+  <div class="table-scroll"><table>
     <tr><th>Name</th><th>MAC addresses</th><th>State</th></tr>
     {% for d in devices %}
     <tr>
@@ -15,6 +15,6 @@
     {% else %}
     <tr><td colspan="3" class="muted">No devices yet.</td></tr>
     {% endfor %}
-  </table>
+  </table></div>
 </section>
 {% endblock %}

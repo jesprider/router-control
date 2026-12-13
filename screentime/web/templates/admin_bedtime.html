@@ -6,7 +6,7 @@
   <p class="small muted">No session can start during bedtime, and a running session ends when bedtime begins. A window like 20:30–07:00 runs over midnight into the next morning. Parent unlocks ignore bedtime.</p>
   <form method="post" action="/admin/bedtime" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <table>
+    <div class="table-scroll"><table>
       <tr><th>Day</th><th>On</th><th>From</th><th>Until</th></tr>
       {% for b, label in rows %}
       <tr>
@@ -16,7 +16,7 @@
         <td><input type="time" name="end_{{ b.weekday }}" value="{{ b.end.strftime('%H:%M') }}" required></td>
       </tr>
       {% endfor %}
-    </table>
+    </table></div>
     <button class="btn btn-primary" type="submit">Save bedtime</button>
   </form>
 </section>

@@ -1,0 +1,72 @@
+{% extends "admin_base.html" %}
+{% block title %}Router · Screen time{% endblock %}
+{% block body_class %}admin{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>Router</h2>
+  {% if paused_until %}
+    <div class="banner banner-warn">⏸ Sync is paused until {{ paused_until | hhmm }}. Devices aren't being enforced.</div>
+  {% elif health.ok %}
+    <div class="banner banner-ok">✓ {{ health.message }}</div>
+  {% elif health.alert %}
+    <div class="banner {{ 'banner-warn' if health.alert == 'others_blocked' else 'banner-bad' }}">⚠ {{ health.message }}</div>
+  {% else %}
+    <div class="banner banner-warn">Checking the router…</div>
+  {% endif %}
+
+  <dl class="facts">
+    <dt>Router</dt><dd>{% if router_mode == 'fake' %}Fake router (development){% else %}TP-Link at {{ router_host }}{% endif %}</dd>
+    <dt>Last in sync</dt><dd>{{ health.last_ok_at | hhmm if health.last_ok_at else 'not yet' }}</dd>
+    <dt>Last checked</dt><dd>{{ health.last_attempt_at | hhmm if health.last_attempt_at else 'not yet' }}</dd>
+  </dl>
+
+  {% if health.alert == 'others_blocked' %}
+  <div class="sub-card">
+    <p class="small">Also on the router's blacklist: {{ health.others | join(', ') }}</p>
+    <form method="post" action="/admin/sync/force-enable"
+          data-confirm="Turn on Access Control? The devices listed will lose internet too.">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-danger" type="submit">Turn on anyway</button>
+    </form>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Router's own web page</h2>
+  <p class="small muted">The router allows one login at a time, and the app logs in about once a minute. Pause sync before you open the router's own settings page, or you'll keep getting signed out. Sync resumes by itself after 15 minutes.</p>
+  {% if paused_until %}
+  <form method="post" action="/admin/sync/resume">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-primary" type="submit">▶ Resume sync now</button>
+  </form>
+  {% else %}
+  <form method="post" action="/admin/sync/pause"
+        data-confirm="Pause router sync for 15 minutes? Devices won't be enforced meanwhile.">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">⏸ Pause router sync</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Devices the router sees</h2>
+  {% if clients %}
+  <div class="table-scroll"><table>
+    <tr><th>Name</th><th>IP</th><th>MAC</th></tr>
+    {% for c in clients %}<tr><td>{{ c.hostname or '—' }}</td><td>{{ c.ip }}</td><td><code>{{ c.mac }}</code></td></tr>{% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted small">None yet. The list fills in after the next successful sync.</p>
+  {% endif %}
+</section>
+
+{% if fake %}
+<section class="card">
+  <h2>Fake router (development mode)</h2>
+  <p class="small muted">The app runs with <code>ROUTER_MODE=fake</code>, so no real router is touched. This is what its Access Control looks like now.</p>
+  <p>Access Control: <strong>{{ 'on' if fake.enabled else 'off' }}</strong>, mode <strong>{{ fake.mode }}</strong></p>
+  <div class="table-scroll"><table><tr><th>Blacklisted MAC</th><th>Name</th></tr>
+    {% for mac, name in fake.blacklist.items() %}<tr><td><code>{{ mac }}</code></td><td>{{ name }}</td></tr>
+    {% else %}<tr><td colspan="2" class="muted">empty</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

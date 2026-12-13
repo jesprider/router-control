@@ -5,47 +5,34 @@
 <script>document.body.dataset.now = "{{ now }}"; document.body.dataset.autorefresh = "30";</script>
 
 {% if paused_until %}
-  <div class="banner banner-warn row">
-    <span>⏸ Router sync is paused until {{ paused_until | hhmm }} — devices aren't being enforced.</span>
-    <span class="spacer"></span>
+  <div class="banner banner-warn banner-row">
+    <span>⏸ Router sync is paused until {{ paused_until | hhmm }}. Devices aren't being enforced.</span>
     <form method="post" action="/admin/sync/resume" class="inline">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm" type="submit">Resume now</button>
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/admin">
+      <button class="btn" type="submit">Resume now</button>
     </form>
   </div>
-{% elif health.alert == 'unreachable' %}
-  <div class="banner banner-bad">⚠ {{ health.message }}
-    {% if health.last_ok_at %}<span class="small">Last in sync at {{ health.last_ok_at | hhmm }}.</span>{% endif %}</div>
-{% elif health.alert == 'whitelist' %}
-  <div class="banner banner-bad">⚠ {{ health.message }}</div>
+{% elif health.alert in ('unreachable', 'whitelist') %}
+  <a class="banner banner-bad banner-link" href="/admin/router">⚠ {{ health.message }} <span class="go">Router ›</span></a>
 {% elif health.alert == 'others_blocked' %}
-  <div class="banner banner-warn">
-    <p style="margin:0 0 .5rem">⚠ {{ health.message }}</p>
-    <p class="small" style="margin:0 0 .5rem">Also on the blacklist: {{ health.others | join(', ') }}</p>
-    <form method="post" action="/admin/sync/force-enable" class="inline"
-          data-confirm="Turn on Access Control? The devices listed will lose internet too.">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm" type="submit">Turn on anyway</button>
-    </form>
-  </div>
+  <a class="banner banner-warn banner-link" href="/admin/router">⚠ Access Control is waiting for you. <span class="go">Router ›</span></a>
 {% elif not health.last_attempt_at %}
   <div class="banner banner-warn">Checking the router…</div>
 {% endif %}
 
 <section class="card">
-  <div class="row"><h2>Devices</h2><span class="spacer"></span>
-    {% if not paused_until %}
-    <form method="post" action="/admin/sync/pause" class="inline"
-          data-confirm="Pause router sync for 15 minutes so you can use the router's own web page? Devices won't be enforced meanwhile.">
-      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm" type="submit" title="Use this before opening the router's own settings page">⏸ Pause router sync</button>
-    </form>
-    {% endif %}
-  </div>
+  <h2>Devices</h2>
   {% for d in devices %}
-  <div class="dev-row">
-    <div class="who">
-      <strong>{{ d.name }}</strong><br>
+  <div class="dev">
+    <div class="dev-name">{{ d.name }}</div>
+    <div class="dev-status">
       {% if d.state == 'session' %}
         <span class="state-pill state-session">● {{ d.session.kid }}</span>
-        <span class="muted small"><span data-until="{{ d.session.ends_at }}"></span> left · until {{ d.session.ends_at | hhmm }}</span>
+        <span class="muted small"><span data-until="{{ d.session.ends_at }}"></span> left<span class="until"> · until {{ d.session.ends_at | hhmm }}</span></span>
+        <form method="post" action="/admin/device/{{ d.id }}/end" class="inline end-form"
+              data-confirm="End {{ d.session.kid }}'s session? Unused time stays for later.">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-quiet" type="submit">End session</button>
+        </form>
       {% elif d.state == 'unlocked' %}
         <span class="state-pill state-unlocked">🔓 Unlocked by {{ d.unlock.by }}</span>
         <span class="muted small">until {% if d.unlock.reason == 'midnight' %}midnight{% else %}{{ d.unlock.ends_at | hhmm }}{% endif %}</span>
@@ -53,27 +40,34 @@
         <span class="state-pill state-blocked">🔒 Locked</span>
       {% endif %}
     </div>
-    <div class="row">
-      {% if d.state == 'session' %}
-      <form method="post" action="/admin/device/{{ d.id }}/end" class="inline">
-        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-sm" type="submit">End session</button>
-      </form>
-      {% endif %}
-      {% if d.state != 'blocked' %}
-      <form method="post" action="/admin/device/{{ d.id }}/lock" class="inline">
-        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-danger" type="submit">🔒 Lock</button>
-      </form>
-      {% endif %}
-      {% if d.state != 'unlocked' %}
-      <form method="post" action="/admin/device/{{ d.id }}/unlock" class="inline">
-        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ok" type="submit" title="Until you lock it, or midnight">🔓 Unlock</button>
-      </form>
-      {% endif %}
-      <form method="post" action="/admin/device/{{ d.id }}/unlock" class="row">
+    <div class="dev-actions">
+      <form method="post" action="/admin/device/{{ d.id }}/lock">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input name="minutes" type="number" min="1" max="1440" placeholder="min" style="width:5.5rem" required aria-label="Unlock for minutes">
-        <button class="btn btn-sm" type="submit">Unlock for…</button>
+        <button class="btn btn-danger" type="submit" {{ 'disabled' if d.state == 'blocked' }}>🔒 Lock</button>
       </form>
+      <form method="post" action="/admin/device/{{ d.id }}/unlock">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn btn-ok" type="submit" title="Until you lock it, or midnight"
+                {{ 'disabled' if d.state == 'unlocked' and d.unlock.reason == 'midnight' }}>🔓 Unlock</button>
+      </form>
+      <details class="pop">
+        <summary class="btn">Unlock for…</summary>
+        <div class="pop-panel">
+          <p class="small muted">Unlock {{ d.name }} for:</p>
+          <form method="post" action="/admin/device/{{ d.id }}/unlock" class="choice-grid">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            {% for m, label in unlock_presets %}
+            <button class="btn" type="submit" name="minutes" value="{{ m }}">{{ label }}</button>
+            {% endfor %}
+          </form>
+          <form method="post" action="/admin/device/{{ d.id }}/unlock" class="field-row">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input name="minutes" type="number" min="1" max="1440" placeholder="Minutes" inputmode="numeric" required aria-label="Unlock for minutes">
+            <button class="btn btn-ok" type="submit">Unlock</button>
+          </form>
+          <p class="small muted">Locks again after that, or at midnight.</p>
+        </div>
+      </details>
     </div>
   </div>
   {% else %}
@@ -85,44 +79,36 @@
   <h2>Kids today</h2>
   {% for k in kids %}
   <div class="kid-row">
-    <span class="avatar sm" style="--kid: {{ k.kid.color }}">{{ k.kid.name[:1] }}</span>
-    <div style="flex:1; min-width:140px">
-      <a href="/admin/kids/{{ k.kid.id }}"><strong>{{ k.kid.name }}</strong></a><br>
-      <span class="big-num">{{ k.remaining_s | duration }}</span> <span class="muted small">left
-        · {{ k.base_min }} min allowance{% if k.bonus_min %} {{ '%+d' % k.bonus_min }} bonus{% endif %}
-        · {{ k.used_s | duration }} used</span>
+    <div class="kid-info">
+      <span class="avatar sm" style="--kid: {{ k.kid.color }}">{{ k.kid.name[:1] }}</span>
+      <div>
+        <a href="/admin/kids/{{ k.kid.id }}"><strong>{{ k.kid.name }}</strong></a>
+        <div><span class="big-num">{{ k.remaining_s | duration }}</span> <span class="muted small">left</span></div>
+        <div class="muted small">{{ k.base_min }} min allowance{% if k.bonus_min %} {{ '%+d' % k.bonus_min }} bonus{% endif %}
+          · {{ k.used_s | duration }} used</div>
+      </div>
     </div>
-    <div class="row">
+    <div class="kid-actions">
       {% for b in bonus_buttons %}
-      <form method="post" action="/admin/kid/{{ k.kid.id }}/bonus" class="inline">
+      <form method="post" action="/admin/kid/{{ k.kid.id }}/bonus">
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="minutes" value="{{ b }}">
-        <button class="btn btn-sm" type="submit">+{{ b }}</button>
+        <button class="btn" type="submit">+{{ b }}</button>
       </form>
       {% endfor %}
-      <form method="post" action="/admin/kid/{{ k.kid.id }}/bonus" class="row">
-        <input type="hidden" name="csrf" value="{{ csrf }}">
-        <input name="minutes" type="number" min="-1440" max="1440" placeholder="±min" style="width:5.5rem" required aria-label="Bonus minutes">
-        <input name="note" placeholder="note (optional)" style="width:9rem" maxlength="200" aria-label="Note">
-        <button class="btn btn-sm" type="submit">Give</button>
-      </form>
+      <details class="pop">
+        <summary class="btn">Other…</summary>
+        <form method="post" action="/admin/kid/{{ k.kid.id }}/bonus" class="pop-panel">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <p class="small muted">Give {{ k.kid.name }} extra minutes today. Use a minus to take time away.</p>
+          <input name="minutes" type="number" min="-1440" max="1440" placeholder="Minutes, e.g. 20 or -10" required aria-label="Bonus minutes">
+          <input name="note" placeholder="Note (optional)" maxlength="200" aria-label="Note">
+          <button class="btn btn-primary" type="submit">Give</button>
+        </form>
+      </details>
     </div>
   </div>
   {% else %}
     <p class="muted">No kids yet. <a href="/admin/kids/new">Add one</a>.</p>
   {% endfor %}
 </section>
-
-{% if fake %}
-<section class="card">
-  <details>
-    <summary>Fake router (development mode)</summary>
-    <p class="small muted">The app is running with <code>ROUTER_MODE=fake</code>: no real router is touched. This is what the fake router's Access Control looks like now.</p>
-    <p>Access Control: <strong>{{ 'on' if fake.enabled else 'off' }}</strong>, mode <strong>{{ fake.mode }}</strong></p>
-    <table><tr><th>Blacklisted MAC</th><th>Name</th></tr>
-      {% for mac, name in fake.blacklist.items() %}<tr><td><code>{{ mac }}</code></td><td>{{ name }}</td></tr>
-      {% else %}<tr><td colspan="2" class="muted">empty</td></tr>{% endfor %}
-    </table>
-  </details>
-</section>
-{% endif %}
 {% endblock %}

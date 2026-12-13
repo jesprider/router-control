@@ -50,9 +50,29 @@
     upd();
     setInterval(upd, 1000);
   }
+  // Refresh now and then, but never while someone is typing or has a menu open.
   if (document.body.dataset.autorefresh) {
-    setTimeout(() => location.reload(), Number(document.body.dataset.autorefresh) * 1000);
+    const every = Number(document.body.dataset.autorefresh) * 1000;
+    const busy = () => document.querySelector("details.pop[open]") ||
+      (document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName));
+    const later = () => setTimeout(() => (busy() ? later() : location.reload()), every);
+    later();
   }
+
+  // Pop-up menus (<details class="pop">): one open at a time, close on outside tap or Escape.
+  const pops = document.querySelectorAll("details.pop");
+  pops.forEach((d) => d.addEventListener("toggle", () => {
+    if (!d.open) return;
+    pops.forEach((o) => { if (o !== d) o.open = false; });
+    const first = d.querySelector("input:not([type=hidden])");
+    if (first && window.matchMedia("(pointer: fine)").matches) first.focus();
+  }));
+  document.addEventListener("click", (e) => {
+    pops.forEach((d) => { if (d.open && !d.contains(e.target)) d.open = false; });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") pops.forEach((d) => { d.open = false; });
+  });
 
   // Schedule mode switcher on the kid edit form.
   document.querySelectorAll("[data-mode-switch]").forEach((group) => {
