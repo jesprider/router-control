@@ -37,3 +37,42 @@ def test_reset_password(tmp_path, monkeypatch):
 
 def test_reset_password_unknown_user(tmp_path, monkeypatch):
     assert run(tmp_path, monkeypatch, ["reset-password", "ghost", "--password-stdin"], "new password 1\n") == 1
+
+
+# ---------------------------------------------------------------- router-check
+
+from screentime.router.base import ClientInfo, RouterError
+from screentime.router.fake import FakeRouter
+
+
+def test_router_check_reports_and_changes_nothing(capsys):
+    r = FakeRouter()
+    r.blacklist = {"11-22-33-44-55-66": "old block"}
+    assert cli.router_check(r) == 0
+    out = capsys.readouterr().out
+    assert "Logged in" in out
+    assert "Access Control: off (blacklist mode)" in out
+    assert "11-22-33-44-55-66" in out
+    assert "AA-BB-CC-DD-EE-01  192.168.0.101  Living room TV" in out
+    assert "won't turn Access Control on" in out  # others already blocked
+    assert r.enabled is False and r.blacklist == {"11-22-33-44-55-66": "old block"}
+
+
+def test_router_check_whitelist_warns(capsys):
+    r = FakeRouter()
+    r.enabled, r.mode = True, "whitelist"
+    assert cli.router_check(r) == 0
+    assert "whitelist" in capsys.readouterr().out.lower()
+
+
+def test_router_check_failure_exit_code(capsys):
+    r = FakeRouter()
+    r.fail = True
+    assert cli.router_check(r) == 1
+    assert "Couldn't talk to the router" in capsys.readouterr().err
+
+
+def test_router_check_command_uses_settings(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("ROUTER_MODE", "fake")
+    assert run(tmp_path, monkeypatch, ["router-check"]) == 0
+    assert "Access Control: off" in capsys.readouterr().out

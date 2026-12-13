@@ -20,6 +20,7 @@ Design: [`docs/superpowers/specs/2026-12-12-screen-time-allowance-design.md`](do
 
 - Works end to end with a **fake router**, which is the default.
 - The real TP-Link Archer C80 adapter is written against `tplinkrouterc6u` 5.45.0 but **hasn't been tested on hardware yet**. See [docs/install-omv8.md §7](docs/install-omv8.md#7-switch-to-the-real-router) before switching to it.
+- To try the real router from a Mac first (Docker/OrbStack), see [docs/test-on-mac.md](docs/test-on-mac.md). `screentime router-check` logs in and shows the router's state without changing anything.
 
 ## Install on OpenMediaVault 8
 
@@ -70,7 +71,7 @@ screentime/
   db.py           SQLite schema and migrations
   router/         RouterClient interface, fake router, TP-Link C80 adapter, background sync
   web/            FastAPI routes and Jinja templates (kids' screen and admin area)
-  cli.py          create-admin, reset-password, serve, seed-demo
+  cli.py          create-admin, reset-password, serve, seed-demo, router-check
 tests/
 ```
 

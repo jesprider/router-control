@@ -1,4 +1,5 @@
-"""Command line: ``screentime create-admin NAME``, ``reset-password NAME``, ``serve``, ``seed-demo``."""
+"""Command line: ``screentime create-admin NAME``, ``reset-password NAME``, ``serve``, ``seed-demo``,
+``router-check``."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import sys
 from .clock import SystemClock
 from .config import Settings
 from .db import Database
+from .router.base import RouterError
 from .service import ScreenTime, RuleError, Actor
 
 
@@ -26,6 +28,37 @@ def _read_password(from_stdin: bool) -> str:
     return first
 
 
+def router_check(router) -> int:
+    """Log in, show what the router has, log out. Read-only: changes nothing on the router."""
+    try:
+        with router.connect() as conn:
+            print("Logged in to the router.")
+            ac = conn.access_control()
+            blocked = sorted(conn.blocked_macs())
+            clients = conn.clients()
+    except RouterError as e:
+        print(f"Couldn't talk to the router: {e}", file=sys.stderr)
+        return 1
+    print(f"Access Control: {'on' if ac.enabled else 'off'} ({ac.mode} mode)")
+    print(f"Blacklist ({len(blocked)}):")
+    for mac in blocked:
+        print(f"  {mac}")
+    print(f"Connected devices ({len(clients)}):")
+    for c in clients:
+        print(f"  {c.mac}  {c.ip}  {c.hostname}")
+    if ac.mode == "whitelist":
+        print("Note: Access Control is in whitelist mode. The app won't change anything until you switch "
+              "it to blacklist in the router.")
+    elif not ac.enabled and blocked:
+        print("Note: Access Control is off and devices are already on the blacklist. The app won't turn "
+              "Access Control on (that would block them) until you choose 'Turn on anyway' in the app.")
+    elif not ac.enabled:
+        print("Note: Access Control is off. On its first sync the app will turn it on in blacklist mode; "
+              "with an empty blacklist nothing gets blocked.")
+    print("Logged out. Nothing was changed.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="screentime")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -38,7 +71,13 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--port", type=int, default=None)
     sv.add_argument("--reload", action="store_true")
     sub.add_parser("seed-demo", help="add demo kids and a TV (for trying the app with the fake router)")
+    sub.add_parser("router-check", help="log in to the router and show its state, changing nothing")
     args = p.parse_args(argv)
+
+    if args.cmd == "router-check":
+        from .router import make_router
+
+        return router_check(make_router(Settings.from_env()))
 
     if args.cmd == "serve":
         import uvicorn

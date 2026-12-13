@@ -116,7 +116,7 @@ Do this when you're ready. Until then, the **Fake router** panel at the bottom o
 2. Check **Advanced → Security → Access Control** in the router:
    - If it's in **whitelist** mode, the app won't touch it, and it shows a warning. Switch it to blacklist yourself.
    - If its blacklist already has other devices, the app won't turn Access Control on without your OK. It shows a **Turn on anyway** button on the Now page.
-3. Change the environment to `ROUTER_MODE=tplink` and `ROUTER_PASSWORD=<router admin password>`, then **Down** and **Up** the compose file.
+3. Change the environment to `ROUTER_MODE=tplink` and `ROUTER_PASSWORD=<router admin password>`, then **Down** and **Up** the compose file. To check the login first without changing anything, run `docker exec screentime screentime router-check`.
 4. Check on the **Now** page that there's no red banner. Within a minute the TV should show up on the router's Access Control blacklist, named `screentime: Living room TV`.
 5. Test with the TV: press **Unlock** and check it has internet, then press **Lock** and check it doesn't.
 
