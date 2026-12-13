@@ -132,6 +132,7 @@ Do this when you're ready. Until then, the **Fake router** panel on the admin **
 **Things to know:**
 
 - **One login at a time.** The router allows only one login to its web page. The app logs in briefly about once a minute, so if you open the router's web page you may get signed out. Press **⏸ Pause router sync** on the **Router** page first. That gives you 15 minutes, and sync resumes by itself afterwards.
+- **A video that's already playing can keep playing after a lock.** The router blocks new connections only, so a stream that was running when the TV got locked (time up, bedtime or **Lock**) may continue until the kid leaves it. Nothing new can be started. To be sure, also switch the TV off or turn its Wi-Fi off and on. See *Known limitation* in the README.
 - **Unofficial interface.** The app uses an unofficial library to talk to the router. After a router firmware update, check that the Now page has no red banner.
 
 ## 8. Backups, updates and troubleshooting

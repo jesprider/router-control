@@ -18,15 +18,28 @@ Design: [`docs/superpowers/specs/2026-12-12-screen-time-allowance-design.md`](do
 
 ## Status
 
-- Works end to end with a **fake router**, which is the default.
-- The real TP-Link Archer C80 adapter is written against `tplinkrouterc6u` 5.45.0 but **hasn't been tested on hardware yet**. See [docs/install-omv8.md §7](docs/install-omv8.md#7-switch-to-the-real-router) before switching to it.
+- **Runs on OpenMediaVault 8 against a real TP-Link Archer C80** (tested 2026-12-13 with `tplinkrouterc6u` 5.45.0): connecting, blocking and unblocking the TV, sessions, Lock and Unlock all work.
+- A **fake router** (the default) lets you try everything without touching the real one.
 - To try the real router from a Mac first (Docker/OrbStack), see [docs/test-on-mac.md](docs/test-on-mac.md). `screentime router-check` logs in and shows the router's state without changing anything.
+
+## Known limitation: video that's already playing keeps playing
+
+The router's Access Control blocks **new** connections only. A connection the TV opened before it was locked keeps working. In practice:
+
+- When a session ends, bedtime starts, or a parent presses **Lock**, the TV can't start anything new: no new app, video or channel loads.
+- But a stream that's **already playing** may continue. A live stream or a long video can run on one connection for hours, until the kid leaves it, switches app, or the TV reconnects to the network.
+
+This was confirmed on the real Archer C80: a live stream kept playing after Lock; once the TV left it, it couldn't be started again. The router (and the library the app uses) has no way to cut one device's open connections; turning off Wi-Fi or rebooting the router would cut off the whole house.
+
+**Planned fix:** when a session ends or the TV is locked, the app will also tell the TV itself to stop (standby, or close the playing app) over the home network. Most smart TVs allow that (LG webOS, Samsung Tizen, Android/Google TV, Fire TV, Apple TV, Roku), usually after a one-time pairing. The router block stays as the safety net for anything new.
+
+**Until then:** if it matters, also switch the TV off with the remote, or turn its Wi-Fi off and on, when you lock it.
 
 ## Install on OpenMediaVault 8
 
 Step-by-step guide: **[docs/install-omv8.md](docs/install-omv8.md)**.
 
-The short version: push this repository to GitHub, and the workflow builds `ghcr.io/<you>/router-control`. Add `docker-compose.yml` and a `.env` (from `.env.example`) in OMV's Compose plugin, then run `docker exec -it screentime screentime create-admin <name>`.
+The short version: every push to `main` runs the tests and publishes `ghcr.io/jesprider/router-control:latest` (and a `1.2.3` image for a `v1.2.3` tag). In OMV's Compose plugin, add `docker-compose.yml` and the settings from `.env.example`, click **Up**, and create the first admin with `docker exec -it screentime screentime create-admin <name>`. The app is then at `http://SERVER-IP:8700/`.
 
 ## Pages
 
@@ -86,3 +99,5 @@ The database is the source of truth. A single background thread (`router/sync.py
 - It logs out again.
 
 This runs right after every change, and every 60 seconds. After a failure it retries after 5 s, 15 s and then every 60 s. Sessions and unlocks are timed in the database, so they keep counting correctly through router outages and app restarts.
+
+Blocking a MAC stops the device from opening new connections; already-open ones can survive (see [Known limitation](#known-limitation-video-thats-already-playing-keeps-playing)).
