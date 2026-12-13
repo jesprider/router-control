@@ -18,9 +18,8 @@ Design: [`docs/superpowers/specs/2026-12-12-screen-time-allowance-design.md`](do
 
 ## Status
 
-- **Runs on OpenMediaVault 8 against a real TP-Link Archer C80** (tested 2026-12-13 with `tplinkrouterc6u` 5.45.0): connecting, putting the TV on the blacklist, unlocking it and locking it again work. See the known limitation below.
-- A **fake router** (the default) lets you try everything without touching the real one.
-- To try the real router from a Mac first (Docker/OrbStack), see [docs/test-on-mac.md](docs/test-on-mac.md). `screentime router-check` logs in and shows the router's state without changing anything.
+- **Tested against a real TP-Link Archer C80** (2026-12-13, `tplinkrouterc6u` 5.45.0, running in Docker on OpenMediaVault 8): connecting, putting the TV on the blacklist, unlocking it and locking it again work. See the known limitation below.
+- A **fake router** (the default) lets you try everything without touching the real one. `screentime router-check` logs in to the real router and shows its state without changing anything.
 
 ## Known limitation: video that's already playing keeps playing
 
@@ -35,11 +34,21 @@ This was confirmed on the real Archer C80: a live stream kept playing after Lock
 
 **Until then:** if it matters, also switch the TV off with the remote, or turn its Wi-Fi off and on, when you lock it.
 
-## Install on OpenMediaVault 8
+## Install
 
-Step-by-step guide: **[docs/install-omv8.md](docs/install-omv8.md)**.
+**You need:** an always-on machine on your home network with Docker and Docker Compose (a NAS, a Raspberry Pi, a mini PC…), and a TP-Link Archer C80.
 
-The short version: every push to `main` runs the tests and publishes `ghcr.io/jesprider/router-control:latest` (and a `1.2.3` image for a `v1.2.3` tag). In OMV's Compose plugin, add `docker-compose.yml` and the settings from `.env.example`, click **Up**, and create the first admin with `docker exec -it screentime screentime create-admin <name>`. The app is then at `http://SERVER-IP:8700/`.
+```bash
+mkdir -p screentime/data && cd screentime
+curl -fsSLO https://raw.githubusercontent.com/jesprider/router-control/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/jesprider/router-control/main/.env.example
+docker compose up -d
+docker compose exec screentime screentime create-admin <your-name>
+```
+
+Then open `http://<server-ip>:8700/admin`. It starts with a fake router; switching to the real one, backups, updates and troubleshooting are in the **[install guide](docs/install.md)**, with notes for [OpenMediaVault, Synology, Unraid, Raspberry Pi and macOS](docs/install.md#platform-notes).
+
+The image `ghcr.io/jesprider/router-control` is public and built for amd64 and arm64. Every push to `main` runs the tests and publishes `:latest`; a `v1.2.3` tag also publishes `:1.2.3`.
 
 ## Pages
 

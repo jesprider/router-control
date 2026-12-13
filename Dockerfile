@@ -17,7 +17,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY screentime ./screentime
 RUN uv sync --frozen --no-dev && rm /usr/local/bin/uv
 
-# Runs as an unprivileged user. Override with `user:` in compose (OMV: PUID/PGID).
+# Runs as an unprivileged user. Override with `user:` in compose (PUID/PGID).
 RUN useradd --uid 1000 --gid 100 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data && chown 1000:100 /data
 USER 1000:100

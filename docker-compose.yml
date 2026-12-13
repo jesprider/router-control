@@ -1,5 +1,5 @@
-# Screen time — docker compose file (works as-is in OpenMediaVault's Compose plugin).
-# See docs/install-omv8.md for the step-by-step guide.
+# Screen time — docker compose file. Settings go in .env next to this file (copy .env.example).
+# Step-by-step guide, with notes for OMV, Synology, Unraid and others: docs/install.md
 services:
   screentime:
     # Pre-built image from GitHub Container Registry (built by .github/workflows/docker.yml).
@@ -9,7 +9,7 @@ services:
     # build: .
     container_name: screentime
     restart: unless-stopped
-    # Settings come from the .env file / OMV's Environment box next to this file.
+    # Values come from .env (or your platform's environment settings).
     environment:
       ROUTER_MODE: ${ROUTER_MODE:-fake}
       ROUTER_HOST: ${ROUTER_HOST:-192.168.0.1}
@@ -20,7 +20,7 @@ services:
       TZ: ${TZ:-Europe/Berlin}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
       SECRET_KEY: ${SECRET_KEY:-}
-    # Run as your OMV user so files in the data folder belong to you (see `id youruser`).
+    # Run as the user that owns the data folder (see `id`).
     user: "${PUID:-1000}:${PGID:-100}"
     ports:
       - "${APP_PORT:-8700}:8080"
