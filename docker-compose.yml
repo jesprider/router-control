@@ -9,7 +9,17 @@ services:
     # build: .
     container_name: screentime
     restart: unless-stopped
-    env_file: .env
+    # Settings come from the .env file / OMV's Environment box next to this file.
+    environment:
+      ROUTER_MODE: ${ROUTER_MODE:-fake}
+      ROUTER_HOST: ${ROUTER_HOST:-192.168.0.1}
+      ROUTER_USERNAME: ${ROUTER_USERNAME:-admin}
+      ROUTER_PASSWORD: ${ROUTER_PASSWORD:-}
+      ROUTER_USE_HTTPS: ${ROUTER_USE_HTTPS:-false}
+      ROUTER_VERIFY_SSL: ${ROUTER_VERIFY_SSL:-false}
+      TZ: ${TZ:-Europe/Berlin}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      SECRET_KEY: ${SECRET_KEY:-}
     # Run as your OMV user so files in the data folder belong to you (see `id youruser`).
     user: "${PUID:-1000}:${PGID:-100}"
     ports:

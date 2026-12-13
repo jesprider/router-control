@@ -55,7 +55,16 @@ In **Services → Compose → Files**, click **+ (Add)**:
       image: ghcr.io/jesprider/router-control:latest
       container_name: screentime
       restart: unless-stopped
-      env_file: .env
+      environment:
+        ROUTER_MODE: ${ROUTER_MODE:-fake}
+        ROUTER_HOST: ${ROUTER_HOST:-192.168.0.1}
+        ROUTER_USERNAME: ${ROUTER_USERNAME:-admin}
+        ROUTER_PASSWORD: ${ROUTER_PASSWORD:-}
+        ROUTER_USE_HTTPS: ${ROUTER_USE_HTTPS:-false}
+        ROUTER_VERIFY_SSL: ${ROUTER_VERIFY_SSL:-false}
+        TZ: ${TZ:-Europe/Berlin}
+        BACKUP_KEEP: ${BACKUP_KEEP:-14}
+        SECRET_KEY: ${SECRET_KEY:-}
       user: "${PUID:-1000}:${PGID:-100}"
       ports:
         - "${APP_PORT:-8080}:8080"
@@ -63,7 +72,7 @@ In **Services → Compose → Files**, click **+ (Add)**:
         - ${DATA_DIR_HOST}:/data
   ```
 
-- **Environment** (the plugin's `.env` box): paste the following and adjust it. Every option is explained in `.env.example`.
+- **Environment** (the plugin's `.env` box): paste the following and adjust it. Every option is explained in `.env.example`. If a value contains a `$` sign (a password, say), wrap it in single quotes: `ROUTER_PASSWORD='pa$$word'`.
 
   ```ini
   ROUTER_MODE=fake
