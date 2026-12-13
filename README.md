@@ -18,7 +18,7 @@ Design: [`docs/superpowers/specs/2026-12-12-screen-time-allowance-design.md`](do
 
 ## Status
 
-- **Runs on OpenMediaVault 8 against a real TP-Link Archer C80** (tested 2026-12-13 with `tplinkrouterc6u` 5.45.0): connecting, blocking and unblocking the TV, sessions, Lock and Unlock all work.
+- **Runs on OpenMediaVault 8 against a real TP-Link Archer C80** (tested 2026-12-13 with `tplinkrouterc6u` 5.45.0): connecting, putting the TV on the blacklist, unlocking it and locking it again work. See the known limitation below.
 - A **fake router** (the default) lets you try everything without touching the real one.
 - To try the real router from a Mac first (Docker/OrbStack), see [docs/test-on-mac.md](docs/test-on-mac.md). `screentime router-check` logs in and shows the router's state without changing anything.
 
