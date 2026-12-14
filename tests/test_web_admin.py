@@ -266,3 +266,129 @@ def test_unlock_for_preset(env, clock):
     post(client, f"/admin/device/{tv}/unlock", {"minutes": "30"})
     st = svc.device_state(tv)
     assert st["unlock"]["ends_at"] == clock.now() + 30 * 60
+
+
+# ------------------------------------------------------------------ TV control
+
+from screentime.tv import store as tv_store  # noqa: E402
+
+
+def _tv_form(client, tv, **extra):
+    data = {"name": "Living room TV", "macs": "AA-BB-CC-DD-EE-01", **extra}
+    return post(client, f"/admin/devices/{tv}", data, page=f"/admin/devices/{tv}")
+
+
+def test_device_tv_settings_saved(env):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    assert "TV control" in client.get(f"/admin/devices/{tv}").text
+    r = _tv_form(client, tv, tv_kind="lgwebos", tv_host="10.0.0.5")
+    assert r.status_code == 303
+    cfg = tv_store.get(app.state.service.db, tv)
+    assert cfg.kind == "lgwebos" and cfg.host == "10.0.0.5"
+    page = client.get(f"/admin/devices/{tv}").text
+    assert "Not paired" in page and "LG Connect Apps" in page
+    _tv_form(client, tv, tv_kind="", tv_host="")
+    assert tv_store.get(app.state.service.db, tv) is None
+
+
+def test_new_device_with_tv(env):
+    client, app, *_ = env
+    login(client)
+    r = post(client, "/admin/devices/new", {"name": "Bedroom TV", "macs": "AA-BB-CC-DD-EE-09",
+                                            "tv_kind": "lgwebos", "tv_host": ""}, page="/admin/devices/new")
+    assert r.status_code == 303
+    dev = [d for d in app.state.service.list_devices() if d["name"] == "Bedroom TV"][0]
+    assert tv_store.get(app.state.service.db, dev["id"]).kind == "lgwebos"
+
+
+def test_device_tv_bad_host_rejected(env):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    r = _tv_form(client, tv, tv_kind="lgwebos", tv_host="not-an-ip")
+    assert r.status_code == 422 and "Not an IP address" in r.text
+    assert tv_store.get(app.state.service.db, tv) is None
+
+
+def test_pair_flow_shows_pairing_then_paired(env):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    _tv_form(client, tv, tv_kind="lgwebos", tv_host="10.0.0.5")
+    worker = app.state.tv
+    real_start = worker._pair
+    worker._pair = lambda *a: None  # hold the background pairing to see the waiting page
+    r = post(client, f"/admin/devices/{tv}/tv/pair", {}, page=f"/admin/devices/{tv}")
+    assert r.status_code == 303
+    page = client.get(f"/admin/devices/{tv}").text
+    assert "Accept the prompt on the TV" in page and 'http-equiv="refresh"' in page
+    worker._pair = real_start
+    worker._pair(tv, "10.0.0.5", admin)
+    page = client.get(f"/admin/devices/{tv}").text
+    assert "Paired" in page and 'http-equiv="refresh"' not in page
+
+
+def test_pair_without_address_flashes_error(env):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    _tv_form(client, tv, tv_kind="lgwebos", tv_host="")
+    post(client, f"/admin/devices/{tv}/tv/pair", {}, page=f"/admin/devices/{tv}")
+    assert "address isn" in client.get(f"/admin/devices/{tv}").text
+
+
+def _pair_now(app, tv, key="secret-key-xyz"):
+    tv_store.configure(app.state.service.db, tv, "lgwebos", "10.0.0.5")
+    tv_store.set_status(app.state.service.db, tv, "paired", key=key)
+
+
+def test_test_button_flash_messages(env):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    _pair_now(app, tv)
+    post(client, f"/admin/devices/{tv}/tv/test", {}, page=f"/admin/devices/{tv}")
+    assert "Sent. Check the TV." in client.get(f"/admin/devices/{tv}").text
+    app.state.tv.client.reachable = False
+    post(client, f"/admin/devices/{tv}/tv/test", {}, page=f"/admin/devices/{tv}")
+    assert "TV not reachable" in client.get(f"/admin/devices/{tv}").text
+
+
+def test_unpair(env):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    _pair_now(app, tv)
+    post(client, f"/admin/devices/{tv}/tv/unpair", {}, page=f"/admin/devices/{tv}")
+    assert tv_store.get(app.state.service.db, tv).status == "unpaired"
+
+
+def test_now_page_shows_tv_off_line(env, clock):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    _pair_now(app, tv)
+    svc.unlock(tv, admin, None)
+    app.state.tv.step()
+    svc.lock(tv, admin)
+    app.state.tv.step()
+    assert "TV switched off" in client.get("/admin").text
+    clock.advance(1)
+    svc.unlock(tv, admin, None)
+    svc.lock(tv, admin)
+    app.state.tv.client.reachable = False
+    app.state.tv.step()
+    assert "didn" in client.get("/admin").text and "it may have been off" in client.get("/admin").text
+
+
+def test_now_page_shows_pair_again(env):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    _pair_now(app, tv)
+    tv_store.set_status(app.state.service.db, tv, "key_rejected", key=None)
+    assert "pair again" in client.get("/admin").text
+
+
+def test_key_not_in_any_page(env):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    _pair_now(app, tv)
+    app.state.tv._pair(tv, "10.0.0.5", admin)  # writes a tv_pair audit row
+    for path in ("/admin", "/admin/devices", f"/admin/devices/{tv}", "/admin/history"):
+        assert "secret-key-xyz" not in client.get(path).text
+        assert "fake-key" not in client.get(path).text

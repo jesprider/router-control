@@ -39,6 +39,16 @@
       {% else %}
         <span class="state-pill state-blocked">🔒 Locked</span>
       {% endif %}
+      {% set t = tvs.get(d.id) %}
+      {% if t %}
+        {% if t.status == 'key_rejected' %}
+          <span class="small" style="color: var(--warn)">TV: not paired — <a href="/admin/devices/{{ d.id }}">pair again</a></span>
+        {% elif t.last_off_at and t.last_off_result == 'ok' %}
+          <span class="muted small">TV switched off {{ t.last_off_at | hhmm }}</span>
+        {% elif t.last_off_at %}
+          <span class="muted small">TV didn't respond at {{ t.last_off_at | hhmm }} (it may have been off)</span>
+        {% endif %}
+      {% endif %}
     </div>
     <div class="dev-actions">
       <form method="post" action="/admin/device/{{ d.id }}/lock">
