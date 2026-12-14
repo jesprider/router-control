@@ -40,15 +40,15 @@ This was confirmed on the real Archer C80: a live stream kept playing after Lock
 
 ```bash
 mkdir -p screentime/data && cd screentime
-curl -fsSLO https://raw.githubusercontent.com/jesprider/router-control/main/docker-compose.yml
-curl -fsSL -o .env https://raw.githubusercontent.com/jesprider/router-control/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/jesprider/screentime/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/jesprider/screentime/main/.env.example
 docker compose up -d
 docker compose exec screentime screentime create-admin <your-name>
 ```
 
 Then open `http://<server-ip>:8700/admin`. It starts with a fake router; switching to the real one, backups, updates and troubleshooting are in the **[install guide](docs/install.md)**, with notes for [OpenMediaVault, Synology, Unraid, Raspberry Pi and macOS](docs/install.md#platform-notes).
 
-The image `ghcr.io/jesprider/router-control` is public and built for amd64 and arm64. Every push to `main` runs the tests and publishes `:latest`; a `v1.2.3` tag also publishes `:1.2.3`.
+The image `ghcr.io/jesprider/screentime` is public and built for amd64 and arm64. Every push to `main` runs the tests and publishes `:latest`; a `v1.2.3` tag also publishes `:1.2.3`.
 
 ## Pages
 

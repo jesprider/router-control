@@ -5,7 +5,7 @@ services:
     # Pre-built image from GitHub Container Registry (built by .github/workflows/docker.yml).
     # Published by this repo's GitHub Actions. If you fork it, use your own username. To build on the server instead, comment out
     # `image:` and uncomment `build:` (needs this repository checked out next to the file).
-    image: ghcr.io/jesprider/router-control:latest
+    image: ghcr.io/jesprider/screentime:latest
     # build: .
     container_name: screentime
     restart: unless-stopped

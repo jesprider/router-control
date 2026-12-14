@@ -18,12 +18,12 @@ On the server, make a folder for the app and download the compose file and the s
 
 ```bash
 mkdir -p screentime/data && cd screentime
-curl -fsSLO https://raw.githubusercontent.com/jesprider/router-control/main/docker-compose.yml
-curl -fsSL -o .env https://raw.githubusercontent.com/jesprider/router-control/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/jesprider/screentime/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/jesprider/screentime/main/.env.example
 chmod 600 .env
 ```
 
-The image, `ghcr.io/jesprider/router-control`, is public and built for both `amd64` (Intel/AMD) and `arm64` (Raspberry Pi, Apple silicon, many NAS boxes). Every push to `main` runs the tests and publishes `:latest`. A tag like `v1.2.0` also publishes `:1.2.0`, if you'd rather pin a version.
+The image, `ghcr.io/jesprider/screentime`, is public and built for both `amd64` (Intel/AMD) and `arm64` (Raspberry Pi, Apple silicon, many NAS boxes). Every push to `main` runs the tests and publishes `:latest`. A tag like `v1.2.0` also publishes `:1.2.0`, if you'd rather pin a version.
 
 ## 2. Settings
 
@@ -214,4 +214,4 @@ The steps above are the same everywhere; what differs is where you paste the com
 - Works exactly as written, and is handy for testing against the real router before moving to a server. Your Mac must be on the home network, not on a VPN.
 - It only enforces while the Mac is awake and Docker is running, so it isn't a permanent home.
 - To move to a server later and keep kids, admins and history, copy the `data` folder there before the first start.
-- Building the image yourself from a clone: `docker build -t router-control:local .`, then set `image: router-control:local` in the compose file.
+- Building the image yourself from a clone: `docker build -t screentime:local .`, then set `image: screentime:local` in the compose file.
