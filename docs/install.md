@@ -110,10 +110,29 @@ Remove the made-up device again before switching to the real router.
 
 **Things to know:**
 
-- **A video that's already playing can keep playing after a lock.** The router only blocks *new* connections, so a stream that was running when the TV got locked may continue until the kid leaves it. Nothing new can be started. See [Known limitation](../README.md#known-limitation-video-thats-already-playing-keeps-playing).
+- **A video that's already playing can keep playing after a lock.** The router only blocks *new* connections, so a stream that was running when the TV got locked may continue until the kid leaves it. Nothing new can be started. See [Known limitation](../README.md#known-limitation-video-thats-already-playing-keeps-playing). On an LG TV, set up the switch-off below.
 - **One router login at a time.** The app logs in briefly about once a minute, so the router's own web page may sign you out. Press **⏸ Pause router sync** on the **Router** page first. That gives you 15 minutes, and sync resumes by itself.
 - **Unofficial interface.** The app uses an unofficial library to talk to the router. After a router firmware update, check the **Router** page for a red banner.
 - **A nicer address:** most NAS systems announce themselves on the network as `<hostname>.local`, so `http://<hostname>.local:8700/` often works without remembering the IP. Apple devices and Windows support it, and so do most Android devices. For names of your own (`screentime.lan`), run a small DNS server such as AdGuard Home or Pi-hole.
+
+### LG TV: switch it off at lock
+
+For LG smart TVs (webOS) the app can show warnings on the TV and switch it off when it locks, so a video that's already playing stops too.
+
+1. On the TV: **Settings → All Settings → Network → LG Connect Apps** → on. (The menu path varies a little between webOS versions.)
+2. Recommended: give the TV a fixed address in the router (an *address reservation* in its DHCP settings). The app finds the TV's address through the router anyway, but a fixed one also works while the TV isn't listed.
+3. In the app: **Devices → your TV → TV control → LG webOS TV**, **Save**. The page shows the address it found. If it says *not found yet*, turn the TV on, wait a minute and reload, or type the address.
+4. Turn the TV on, press **Pair**, and accept the prompt on the TV with the remote within two minutes. The TV shows *Screen time is connected* and the page says **Paired**. **Test** shows a message on the TV any time.
+
+You only pair once. Pair again after a factory reset of the TV, or if the page says *Not paired — pair again*.
+
+| Do this | Expected |
+|---|---|
+| **Unlock for… → 6 min**, play a video | pop-ups at 5 min, 1 min, 30 s and 10 s, then *Time's up* and the TV switches off |
+| **Lock** while a video plays | *Locked by a parent*, the TV switches off |
+| A kid presses **Stop** | the TV switches off at once |
+
+The **Now** page shows when the TV was last switched off, or *TV didn't respond* (usually: it was already off). The router block happens either way.
 
 ## 7. Backups and restore
 
@@ -165,6 +184,8 @@ Database changes are applied automatically when the new version starts. To go ba
 | "Permission denied" on `/data` in the logs | The data folder must belong to `PUID:PGID` ([step 2](#2-settings)) |
 | `port is already allocated` | Another app uses that port: change `APP_PORT` |
 | Red "Router not responding" banner | `ROUTER_HOST`, the password, the HTTPS setting. Is someone logged in to the router's web page? Try `router-check` |
+| TV control says *TV not reachable* | Is the TV on and on the same network? Is LG Connect Apps on? Right address on the device page? |
+| TV control says *Refused* / *No answer* | Press **Pair** again and accept the prompt on the TV with the remote |
 | A kid's PIN is locked | It unlocks after 5 minutes, or set a new PIN on the kid's page |
 | Admin locked out | It unlocks after 5 minutes, or use `reset-password` |
 

@@ -30,9 +30,18 @@ The router's Access Control blocks **new** connections only. A connection the TV
 
 This was confirmed on the real Archer C80: a live stream kept playing after Lock; once the TV left it, it couldn't be started again. The router (and the library the app uses) has no way to cut one device's open connections; turning off Wi-Fi or rebooting the router would cut off the whole house.
 
-**Planned fix:** when a session ends or the TV is locked, the app will also tell the TV itself to stop (standby, or close the playing app) over the home network. Most smart TVs allow that (LG webOS, Samsung Tizen, Android/Google TV, Fire TV, Apple TV, Roku), usually after a one-time pairing. The router block stays as the safety net for anything new.
+**For LG TVs (webOS), the app switches the TV off itself**, see below. For other TVs, also switch the TV off with the remote, or turn its Wi-Fi off and on, when you lock it.
 
-**Until then:** if it matters, also switch the TV off with the remote, or turn its Wi-Fi off and on, when you lock it.
+## Switching the TV off (LG webOS)
+
+A device can be marked as an **LG webOS TV** and paired once from its page in the admin area (accept the prompt on the TV with the remote). After that the app talks to the TV over the home network:
+
+- **Warnings** pop up on the TV 5 minutes, 1 minute, 30 seconds and 10 seconds before a session or a timed unlock ends.
+- **At lock** the TV shows *Time's up*, *Bedtime* or *Locked by a parent* and switches to standby a few seconds later. When a kid presses **Stop** it switches off straight away.
+- The router block still happens, a few seconds after the switch-off, as the safety net. A TV that's already off, or can't be reached, doesn't hold anything up.
+- Only devices you set to LG webOS and paired are ever sent anything. The TV needs *LG Connect Apps* enabled (Settings → Network). Setup: [install guide](docs/install.md#lg-tv-switch-it-off-at-lock).
+
+The design is in [`docs/superpowers/specs/2026-12-14-lg-tv-control-design.md`](docs/superpowers/specs/2026-12-14-lg-tv-control-design.md). Status: covered by tests against a simulated TV; **not yet tried on a real LG TV**.
 
 ## Install
 
@@ -81,6 +90,8 @@ uv run screentime create-admin mum
 uv run screentime serve --port 8700 --reload
 ```
 
+Set `TV_MODE=fake` to try TV control without a real TV (the fake TV accepts pairing and records what it's sent).
+
 The demo data adds two kids: Anna (PIN 1111) and Ben (PIN 2222). Then open http://localhost:8700. The admin **Router** page has a "Fake router" panel that shows what the router's blacklist would look like.
 
 ### Layout
@@ -92,6 +103,7 @@ screentime/
   audit.py        audit log and stats
   db.py           SQLite schema and migrations
   router/         RouterClient interface, fake router, TP-Link C80 adapter, background sync
+  tv/             TvClient interface, fake TV, LG webOS adapter, TV settings, warning/lock rules, TV worker
   web/            FastAPI routes and Jinja templates (kids' screen and admin area)
   cli.py          create-admin, reset-password, serve, seed-demo, router-check, backup, restore
   backup.py       daily backups, on-demand copies, restore
@@ -110,3 +122,5 @@ The database is the source of truth. A single background thread (`router/sync.py
 This runs right after every change, and every 60 seconds. After a failure it retries after 5 s, 15 s and then every 60 s. Sessions and unlocks are timed in the database, so they keep counting correctly through router outages and app restarts.
 
 Blocking a MAC stops the device from opening new connections; already-open ones can survive (see [Known limitation](#known-limitation-video-thats-already-playing-keeps-playing)).
+
+A second background thread (`tv/worker.py`) handles paired TVs: it shows the warnings, and when a device locks it switches the TV off. The router sync leaves a locking TV's MACs unblocked for at most 8 seconds so the switch-off can get through first.
