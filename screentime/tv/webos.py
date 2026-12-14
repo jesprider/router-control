@@ -15,6 +15,14 @@ from aiowebostv.exceptions import WebOsTvError, WebOsTvPairError
 from .base import TvError, TvKeyRejected, TvPairRefused, TvPairTimeout, TvUnreachable
 
 PAIRED_TEXT = "Screen time is connected"
+# A paired TV answers within a second or two. One that forgot the key may show a new
+# pairing prompt and keep the connection waiting for minutes: give up instead.
+CONNECT_BUDGET = 6
+
+
+async def _connect_paired(client: WebOsClient) -> None:
+    async with asyncio.timeout(CONNECT_BUDGET):
+        await client.connect()
 
 
 class WebOsTvClient:
@@ -30,21 +38,25 @@ class WebOsTvClient:
 
     def show(self, host: str, key: str, text: str) -> None:
         async def run(client: WebOsClient) -> None:
-            await client.connect()
+            await _connect_paired(client)
             await client.send_message(text)
 
         self._run(host, key, run)
 
-    def switch_off(self, host: str, key: str, text: str | None, pause: float) -> None:
-        async def run(client: WebOsClient) -> None:
-            await client.connect()
+    def switch_off(self, host: str, key: str, text: str | None, pause: float,
+                   still_locked: Callable[[], bool] = lambda: True) -> bool:
+        async def run(client: WebOsClient) -> bool:
+            await _connect_paired(client)
             if text:
                 await client.send_message(text)
                 if pause > 0:
                     await asyncio.sleep(pause)
+            if not still_locked():
+                return False
             await client.power_off()
+            return True
 
-        self._run(host, key, run)
+        return self._run(host, key, run)
 
     @staticmethod
     def _run(host: str, key: str | None, work: Callable[[WebOsClient], Awaitable]):

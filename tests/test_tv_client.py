@@ -105,3 +105,27 @@ def test_webos_pair_returns_key():
     assert key == "new-key"
     cls.assert_called_once_with(HOST, client_key=None)
     inst.send_message.assert_awaited_once_with("Screen time is connected")
+
+
+def test_webos_keyed_call_gives_up_quickly_when_tv_prompts_again():
+    import asyncio as aio
+
+    inst = _mock_client()
+
+    async def hang():
+        await aio.sleep(30)  # a TV that forgot the key shows a new prompt and waits
+
+    inst.connect.side_effect = hang
+    with mock.patch("screentime.tv.webos.WebOsClient", return_value=inst), \
+            mock.patch("screentime.tv.webos.CONNECT_BUDGET", 0.05):
+        with pytest.raises(TvUnreachable):
+            WebOsTvClient().switch_off(HOST, "k", "x", 0)
+
+
+def test_webos_switch_off_skips_power_off_when_no_longer_locked():
+    inst = _mock_client()
+    with mock.patch("screentime.tv.webos.WebOsClient", return_value=inst), \
+            mock.patch("screentime.tv.webos.asyncio.sleep", mock.AsyncMock()):
+        done = WebOsTvClient().switch_off(HOST, "k", "Time's up", 5, still_locked=lambda: False)
+    assert done is False
+    inst.power_off.assert_not_awaited()

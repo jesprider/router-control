@@ -29,7 +29,7 @@ TEST_TEXT = "Screen time test message"
 
 class TvWorker:
     def __init__(self, service: ScreenTime, db: Database, clock: Clock, client: TvClient,
-                 on_handled: Callable[[], None] = lambda: None) -> None:
+                 on_handled: Callable[[], None] = lambda: None, background: bool = True) -> None:
         self.service = service
         self.db = db
         self.clock = clock
@@ -41,6 +41,11 @@ class TvWorker:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._pair_thread: threading.Thread | None = None
+        # Each TV's commands run in their own short-lived thread, so one slow or
+        # unreachable TV never delays another one (two kids' bedtime is the same second).
+        self.background = background
+        self._busy: dict[int, threading.Thread | None] = {}
+        self._busy_lock = threading.Lock()
 
     # ---------------------------------------------------------------- one pass
 
@@ -55,14 +60,17 @@ class TvWorker:
                     continue
                 window = self.service.open_window(tv.device_id)
                 if window is None:
+                    if self._is_busy(tv.device_id):
+                        continue  # it's handled when the TV's current command finishes
                     lock = pending_lock(tv, True, self.service.last_closed_window(tv.device_id), now)
                     if lock is not None:
-                        self._switch_off(tv, lock)
+                        self._dispatch(tv.device_id, lambda tv=tv, lock=lock: self._switch_off(tv, lock))
                     continue
                 open_keys.add((window.kind, window.id))
-                for text in self.tracker.due(window, now):
-                    if not self._show(tv, text):
-                        break
+                if not self._is_busy(tv.device_id):
+                    texts = self.tracker.due(window, now)
+                    if texts:
+                        self._dispatch(tv.device_id, lambda tv=tv, texts=texts: self._show_all(tv, texts))
                 nxt = self.tracker.next_moment(window, now)
                 if nxt is not None:
                     waits.append(nxt - now)
@@ -86,6 +94,42 @@ class TvWorker:
                 out[r["mac"]] = until
         return out
 
+    def _is_busy(self, device_id: int) -> bool:
+        with self._busy_lock:
+            return device_id in self._busy
+
+    def _dispatch(self, device_id: int, work: Callable[[], None]) -> None:
+        if not self.background:
+            work()
+            return
+
+        def run() -> None:
+            try:
+                work()
+            except Exception:
+                log.exception("unexpected error talking to the TV for device %s", device_id)
+            finally:
+                with self._busy_lock:
+                    self._busy.pop(device_id, None)
+                self.trigger()  # a lock that came in meanwhile is handled on the next pass
+
+        t = threading.Thread(target=run, name=f"tv-{device_id}", daemon=True)
+        with self._busy_lock:
+            self._busy[device_id] = t
+        t.start()
+
+    def join(self, timeout: float | None = None) -> None:
+        """Wait for running TV commands (for tests and shutdown)."""
+        with self._busy_lock:
+            threads = [t for t in self._busy.values() if t]
+        for t in threads:
+            t.join(timeout)
+
+    def _show_all(self, tv: TvConfig, texts: list[str]) -> None:
+        for text in texts:
+            if not self._show(tv, text):
+                return
+
     def _show(self, tv: TvConfig, text: str) -> bool:
         try:
             self.client.show(tv.host, tv.client_key, text)
@@ -99,9 +143,12 @@ class TvWorker:
 
     def _switch_off(self, tv: TvConfig, lock) -> None:
         _, text, pause = lock_action(lock)
+        def still_locked() -> bool:
+            return self.service.open_window(tv.device_id) is None
+
         try:
-            self.client.switch_off(tv.host, tv.client_key, text, pause)
-            result = "ok"
+            result = "ok" if self.client.switch_off(tv.host, tv.client_key, text, pause, still_locked) \
+                else "cancelled"
         except TvKeyRejected:
             self._key_rejected(tv)
             result = "key_rejected"
@@ -113,7 +160,8 @@ class TvWorker:
             result = "unreachable"
         now = self.clock.now()
         store.mark_handled(self.db, tv.device_id, lock.ended_at)
-        store.record_off(self.db, tv.device_id, now, result)
+        if result != "cancelled":  # cancelled: a new session started during the message, the TV stays on
+            store.record_off(self.db, tv.device_id, now, result)
         audit.log(self.db, now, SYSTEM, "tv_off", tv.device_id, result=result, reason=lock.reason)
         self.on_handled()
 
@@ -180,9 +228,16 @@ class TvWorker:
     def trigger(self) -> None:
         self._wake.set()
 
+    def recover(self) -> None:
+        """A pairing can't outlive the app: reset any status a restart left on 'pairing'."""
+        for tv in store.all_tvs(self.db):
+            if tv.status == "pairing":
+                store.set_status(self.db, tv.device_id, "paired" if tv.client_key else "unpaired")
+
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
             return
+        self.recover()
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="tv-worker", daemon=True)
         self._thread.start()
@@ -192,6 +247,7 @@ class TvWorker:
         self._wake.set()
         if self._thread:
             self._thread.join(timeout=15)
+        self.join(timeout=10)
 
     def _run(self) -> None:
         while not self._stop.is_set():

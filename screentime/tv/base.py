@@ -6,7 +6,7 @@ contain the TV's pairing key.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Callable, Protocol
 
 
 class TvError(Exception):
@@ -38,6 +38,11 @@ class TvClient(Protocol):
         """Show a pop-up message."""
         ...
 
-    def switch_off(self, host: str, key: str, text: str | None, pause: float) -> None:
-        """Show ``text`` if given, wait ``pause`` seconds, then switch the TV to standby."""
+    def switch_off(self, host: str, key: str, text: str | None, pause: float,
+                   still_locked: Callable[[], bool] = lambda: True) -> bool:
+        """Show ``text`` if given, wait ``pause`` seconds, then switch the TV to standby.
+
+        ``still_locked`` is asked again after the pause; if the device was opened meanwhile
+        (a kid started a session) the TV is left on and this returns False.
+        """
         ...

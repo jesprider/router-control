@@ -25,7 +25,7 @@ def handled():
 
 @pytest.fixture
 def worker(svc, db, clock, fake_tv, handled):
-    return TvWorker(svc, db, clock, fake_tv, on_handled=lambda: handled.append(1))
+    return TvWorker(svc, db, clock, fake_tv, on_handled=lambda: handled.append(1), background=False)
 
 
 @pytest.fixture
@@ -255,3 +255,76 @@ def test_key_never_logged(svc, worker, fake_tv, admin, db, tv, caplog):
     for r in db.query("SELECT details FROM audit_log"):
         assert "secret-key-123" not in r["details"]
     assert "secret-key-123" not in caplog.text
+
+
+
+def test_new_session_during_pause_is_not_switched_off(svc, worker, fake_tv, kid1, admin, paired, db):
+    svc.unlock(paired, admin, None)
+    worker.step()
+    svc.lock(paired, admin)
+    # a kid starts a session while "Locked by a parent" is on screen
+    fake_tv.on_pause = lambda: svc.start_session(kid1, paired, "1111")
+    worker.step()
+    assert offs(fake_tv) == []
+    assert fake_tv.calls[-1] == ("cancelled", HOST, "Locked by a parent")
+    assert store.get(db, paired).last_off_at is None
+    assert json.loads(audit_rows(db, "tv_off")[0]["details"])["result"] == "cancelled"
+
+
+def test_two_tvs_locking_together_are_switched_off_in_parallel(svc, db, clock, admin, tv):
+    import threading
+    import time as _time
+
+    other = svc.create_device("Bedroom TV", ["aa:bb:cc:dd:ee:02"], admin)
+    for dev, host in ((tv, "10.0.0.5"), (other, "10.0.0.6")):
+        store.configure(db, dev, "lgwebos", host)
+        store.set_status(db, dev, "paired", key="k")
+    started = []
+    barrier = threading.Barrier(2, timeout=2)
+
+    class SlowTv(FakeTv):
+        def switch_off(self, host, key, text, pause, still_locked=lambda: True):
+            started.append(host)
+            barrier.wait()  # both TVs must be in their switch-off at the same time
+            return super().switch_off(host, key, text, pause, still_locked)
+
+    fake = SlowTv()
+    w = TvWorker(svc, db, clock, fake, background=True)
+    for dev in (tv, other):
+        svc.unlock(dev, admin, None)
+        svc.lock(dev, admin)
+    t0 = _time.monotonic()
+    w.step()
+    assert _time.monotonic() - t0 < 1  # step() doesn't wait for the TVs
+    w.join(3)
+    assert sorted(c[1] for c in fake.calls if c[0] == "off") == ["10.0.0.5", "10.0.0.6"]
+    assert w.held_macs() == {}
+
+
+def test_busy_tv_is_not_sent_a_second_switch_off(svc, db, clock, admin, paired):
+    import threading
+
+    gate = threading.Event()
+
+    class GatedTv(FakeTv):
+        def switch_off(self, host, key, text, pause, still_locked=lambda: True):
+            gate.wait(2)
+            return super().switch_off(host, key, text, pause, still_locked)
+
+    fake = GatedTv()
+    w = TvWorker(svc, db, clock, fake, background=True)
+    svc.unlock(paired, admin, None)
+    svc.lock(paired, admin)
+    w.step()
+    w.step()
+    gate.set()
+    w.join(3)
+    assert len([c for c in fake.calls if c[0] == "off"]) == 1
+
+
+@pytest.mark.parametrize("key,status", [("k", "paired"), (None, "unpaired")])
+def test_leftover_pairing_status_is_reset_on_start(worker, db, tv, key, status):
+    store.configure(db, tv, "lgwebos", HOST)
+    store.set_status(db, tv, "pairing", key=key)
+    worker.recover()
+    assert store.get(db, tv).status == status
