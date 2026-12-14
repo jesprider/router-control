@@ -9,7 +9,7 @@ The router's Access Control blocks only **new** connections. When a session ends
 
 The fix is to have the app tell the TV itself to stop, over the home network, at the moment the device locks. While it's at it, the app warns on the TV before time runs out, so the stop doesn't come out of nowhere.
 
-The household TV is an **LG 55", bought in 2018** (exact model unknown, Magic Remote MR20GA). Every LG TV from 2018 runs webOS 4.x, which has a local remote-control API (SSAP over WebSocket, ports 3000/3001) that the LG ThinQ app and Home Assistant use. It can show a pop-up message, switch the TV off and more, after a one-time pairing accepted on the TV.
+This first version targets **LG smart TVs running webOS** (the reference device is a 2018 model on webOS 4.x). webOS has a local remote-control API (SSAP over WebSocket, ports 3000/3001), the same one the LG ThinQ app and Home Assistant use. After a one-time pairing accepted on the TV, it can show a pop-up message, switch the TV off and more.
 
 Success: when a kid's time is up, they see it coming on the TV, and then the TV switches off, whatever was playing.
 
@@ -43,7 +43,7 @@ Success: when a kid's time is up, they see it coming on the TV, and then the TV 
   - `await send_message(text)` shows a pop-up (`system.notifications/createToast`).
   - `await power_off()` switches to standby (it does nothing if the TV reports it's already off).
   - `await disconnect()`.
-  - It tries `wss://:3001` first and falls back to `ws://:3000`, which covers both old and updated 2018 firmware.
+  - It tries `wss://:3001` first and falls back to `ws://:3000`, which covers both older and current firmware.
 - **TV setting:** *LG Connect Apps* must be on (webOS 4: Settings → All Settings → Network → LG Connect Apps). The install guide must say so.
 - **The TV's IP address is needed.** The router already reports connected clients (MAC, IP, hostname) on every sync (`RouterSync.clients`). The device already has its MACs.
 - **Unknown, to check on the real TV and router:** whether the C80's Access Control blacklist also cuts the TV off from the app on the home network. If it does, a command sent after the block would fail. The design sends the switch-off **before** the router block, so it works either way.
@@ -60,10 +60,10 @@ Success: when a kid's time is up, they see it coming on the TV, and then the TV 
 1. **A separate TV worker thread next to the router sync (chosen).** It wakes up for warnings and locks on its own schedule. A TV that's off takes seconds to time out, and none of that sits in the router loop.
 2. Inside the router-sync loop. It's simpler and gives the order for free, but a slow TV would hold up the router lock, and the loop would have to wake much more often for warnings.
 
-The owner chose 1 and 1.
+Chosen: 1 and 1.
 
 ### What the TV does at lock
-- **Switch off (chosen by the owner).** Unmistakable, and stops everything including antenna TV and HDMI.
+- **Switch off (chosen).** Unmistakable, and stops everything including antenna TV and HDMI.
 - Go to the Home screen. Softer, keeps antenna/HDMI usable, easier to ignore.
 
 ## 5. Behaviour
