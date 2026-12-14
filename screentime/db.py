@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 MIGRATIONS: list[str] = [
     # 1: initial schema
@@ -112,6 +112,20 @@ MIGRATIONS: list[str] = [
     CREATE TABLE app_state (
         key TEXT PRIMARY KEY,
         value TEXT
+    );
+    """,
+    # 2: TV control (LG webOS)
+    """
+    CREATE TABLE tvs (
+        device_id INTEGER PRIMARY KEY REFERENCES devices(id),
+        kind TEXT NOT NULL,
+        host_manual TEXT,
+        host_seen TEXT,
+        client_key TEXT,
+        status TEXT NOT NULL DEFAULT 'unpaired',
+        handled_end_at INTEGER,
+        last_off_at INTEGER,
+        last_off_result TEXT
     );
     """,
 ]
