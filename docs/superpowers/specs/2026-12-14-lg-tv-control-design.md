@@ -1,7 +1,7 @@
 # Switching the TV off at lock (LG webOS): design
 
 Date: 2026-12-14
-Status: draft
+Status: approved 2026-12-14
 
 ## 1. Intent and why
 
