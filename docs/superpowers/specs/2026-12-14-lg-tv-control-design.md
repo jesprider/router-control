@@ -76,7 +76,7 @@ On the device's edit page, under **TV control**:
 
 ```
 TV control:  [ LG webOS TV ▾ ]
-TV address:  192.168.0.57  (found through the router)   [ change ]
+TV address:  <address>  (found through the router)   [ change ]
 Status:      Not paired                                  [ Pair ]
 ```
 
@@ -93,7 +93,7 @@ For a device that's unlocked with a known end, the TV worker shows pop-ups at th
 
 | Time left | Pop-up |
 |---|---|
-| 5 min | `Anna: 5 minutes left` |
+| 5 min | `<kid>: 5 minutes left` |
 | 60 s | `1 minute left` |
 | 30 s | `30 seconds left` |
 | 10 s | `10 seconds left` |
@@ -108,29 +108,29 @@ For a device that's unlocked with a known end, the TV worker shows pop-ups at th
 
 | Why it locked | On the TV |
 |---|---|
-| Kid's time ran out | `Time's up, Anna`, then switch off ~5 s later |
-| Bedtime started | `Bedtime, Anna`, then switch off ~5 s later |
+| Kid's time ran out | `Time's up, <kid>`, then switch off ~5 s later |
+| Bedtime started | `Bedtime, <kid>`, then switch off ~5 s later |
 | Parent's timed unlock or the midnight unlock ended | `Time's up`, then switch off ~5 s later |
 | Parent pressed **Lock** or **End session** | `Locked by a parent`, then switch off ~5 s later |
 | Kid pressed **Stop** | switch off right away, no message |
 
 - The ~5 s pause is so the message can be read before the screen goes dark.
-- **Order with the router (builder check, my call):** the switch-off is sent before the router blocks the device, for every kind of lock. A paired TV-controlled device that just locked is held open at the router until the TV worker has finished its at-lock step (message, ~5 s pause, switch-off) or **8 s** have passed, whichever comes first. Only that device is held back; every other device, and the rest of the sync, goes on as normal. This works the same for planned ends and pressed locks, and costs at most a few extra seconds of internet. `RouterSync.next_wait` wakes again when the hold ends.
-- **Other ways a device locks (builder check, my call):** the TV worker reacts to the device going from open to blocked, whatever caused it, so locks that nobody can predict are covered too:
-  - a parent changes bedtime or a one-off allowance so a running session ends now → `Bedtime, Anna` or `Time's up, Anna`, by the session's end reason
+- **Order with the router (decided after review):** the switch-off is sent before the router blocks the device, for every kind of lock. A paired TV-controlled device that just locked is held open at the router until the TV worker has finished its at-lock step (message, ~5 s pause, switch-off) or **8 s** have passed, whichever comes first. Only that device is held back; every other device, and the rest of the sync, goes on as normal. This works the same for planned ends and pressed locks, and costs at most a few extra seconds of internet. `RouterSync.next_wait` wakes again when the hold ends.
+- **Other ways a device locks (decided after review):** the TV worker reacts to the device going from open to blocked, whatever caused it, so locks that nobody can predict are covered too:
+  - a parent changes bedtime or a one-off allowance so a running session ends now → `Bedtime, <kid>` or `Time's up, <kid>`, by the session's end reason
   - a kid is deleted while their session runs → `Locked by a parent`
   - the device is deleted, its TV control is set to None, or it's unpaired → nothing (the app no longer controls that TV)
 - No lock means no command: a parent unlocking over a running session, a session replacing nothing, or a device that's already locked.
 - If the TV can't be reached, the router block still happens. This is recorded but not treated as an error (the TV may simply be off).
 
-- **Router paused, unreachable or in whitelist mode (builder check, my call):** the TV worker runs on its own and still sends warnings and switch-offs. When the router is down, the TV switch-off is the only thing that stops viewing; the pause is meant for working on the router's web page, not for switching the screen-time rules off. The hold in the first bullet simply has nothing to hold back then.
+- **Router paused, unreachable or in whitelist mode (decided after review):** the TV worker runs on its own and still sends warnings and switch-offs. When the router is down, the TV switch-off is the only thing that stops viewing; the pause is meant for working on the router's web page, not for switching the screen-time rules off. The hold in the first bullet simply has nothing to hold back then.
 
 ### 5.5 Start-up and restarts
 On start-up the TV worker takes the current state as its starting point and sends nothing. Exception: if a device's session or unlock **ended within the last 2 minutes** (for example the app restarted right around the end), the worker still does the at-lock step for it once. It never switches off a TV for a lock that's older than that.
 
 ### 5.6 What the admin sees
 - **Devices page / edit page:** TV control kind, address, *Paired* / *Not paired* / the last pairing error, and Pair / Test / Unpair.
-- **Now page:** a short line under a TV-controlled device after its last lock, e.g. *"TV switched off 21:00"* or *"TV didn't respond at 21:00 (it may have been off)"*. No red alert for an unreachable TV.
+- **Now page:** a short line under a TV-controlled device after its last lock, e.g. *"TV switched off <time>"* or *"TV didn't respond at <time> (it may have been off)"*. No red alert for an unreachable TV.
 - **History (audit log):** `tv_pair`, `tv_unpair` (by the admin), `tv_off` (system; detail: `ok` or `unreachable`, and the reason for the lock). Warnings are not logged (too noisy); their failures go to the app log at debug level.
 - **A key the TV refused** at a warning or a lock (the TV was reset, or the app removed on the TV): the device's status changes to *Not paired — pair again* and the Now page shows that. Nothing else changes; the router lock works as before.
 
