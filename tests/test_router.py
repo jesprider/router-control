@@ -263,3 +263,33 @@ def test_device_created_mid_reconcile_is_not_wrongly_marked_preexisting(svc, syn
     svc.delete_device(created[0], admin)
     sync.reconcile()
     assert "11-11-11-11-11-11" not in router.blacklist
+
+
+def test_held_mac_is_not_blocked_until_hold_ends(svc, router, clock, db, admin, tv):
+    holds = {}
+    sync = RouterSync(svc, router, clock, db, interval=60, held_macs=lambda: dict(holds))
+    svc.unlock(tv, admin, None)
+    sync.reconcile()
+    assert TV not in router.blacklist
+    svc.lock(tv, admin)
+    holds[TV] = clock.now() + 8
+    sync.reconcile()
+    assert TV not in router.blacklist
+    assert sync.next_wait() <= 9
+    holds.clear()
+    sync.reconcile()
+    assert TV in router.blacklist
+
+
+def test_hold_never_unblocks(svc, router, clock, db, tv):
+    sync = RouterSync(svc, router, clock, db, interval=60, held_macs=lambda: {TV: clock.now() + 8})
+    router.blacklist[TV] = "screentime: TV"
+    sync.reconcile()
+    assert TV in router.blacklist
+
+
+def test_on_clients_called_with_router_clients(svc, router, clock, db):
+    seen = []
+    sync = RouterSync(svc, router, clock, db, interval=60, on_clients=seen.append)
+    sync.reconcile()
+    assert seen and any(c.hostname == "Living room TV" for c in seen[0])

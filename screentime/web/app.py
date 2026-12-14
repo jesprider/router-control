@@ -20,6 +20,9 @@ from ..router import make_router
 from ..router.base import RouterClient
 from ..router.sync import RouterSync
 from ..service import ScreenTime
+from ..tv import make_tv_client, store as tv_store
+from ..tv.base import TvClient
+from ..tv.worker import TvWorker
 from . import admin, kids
 from .deps import NeedsLogin, redirect, render
 
@@ -37,23 +40,33 @@ def fmt_duration(seconds: int | None) -> str:
 
 
 def create_app(settings: Settings, *, clock: Clock | None = None, router: RouterClient | None = None,
-               start_sync: bool = True) -> FastAPI:
+               tv_client: TvClient | None = None, start_sync: bool = True) -> FastAPI:
     clock = clock or SystemClock()
     db = Database(settings.db_path)
     service = ScreenTime(db, clock, settings.tz)
     router = router or make_router(settings)
-    sync = RouterSync(service, router, clock, db, interval=settings.reconcile_interval)
-    service.on_change = sync.trigger
+    tv = TvWorker(service, db, clock, tv_client or make_tv_client(settings))
+    sync = RouterSync(service, router, clock, db, interval=settings.reconcile_interval,
+                      held_macs=tv.held_macs, on_clients=lambda clients: tv_store.record_seen_hosts(db, clients))
+    tv.on_handled = sync.trigger
+
+    def on_change() -> None:
+        tv.trigger()  # the TV first: the router holds a locking TV back until it's switched off
+        sync.trigger()
+
+    service.on_change = on_change
     backups = BackupScheduler(db, settings.backup_dir, clock, settings.tz, settings.backup_keep)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if start_sync:
+            tv.start()
             sync.start()
             backups.start()
         yield
         if start_sync:
             sync.stop()
+            tv.stop()
             backups.stop()
 
     app = FastAPI(title="Screen time", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -62,6 +75,7 @@ def create_app(settings: Settings, *, clock: Clock | None = None, router: Router
     app.state.settings = settings
     app.state.service = service
     app.state.sync = sync
+    app.state.tv = tv
     app.state.backups = backups
     app.state.router = router
 

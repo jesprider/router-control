@@ -31,6 +31,7 @@ class Settings:
     app_port: int = 8700
     reconcile_interval: int = 60
     backup_keep: int = 14
+    tv_mode: str = "webos"
 
     @property
     def backup_dir(self) -> Path:
@@ -47,6 +48,9 @@ class Settings:
         mode = env.get("ROUTER_MODE", "fake").strip().lower()
         if mode not in ("fake", "tplink"):
             raise ValueError("ROUTER_MODE must be 'fake' or 'tplink'")
+        tv_mode = (env.get("TV_MODE") or "webos").strip().lower()
+        if tv_mode not in ("webos", "fake"):
+            raise ValueError("TV_MODE must be 'webos' or 'fake'")
         if mode == "tplink" and not env.get("ROUTER_PASSWORD"):
             raise ValueError("ROUTER_PASSWORD is required when ROUTER_MODE=tplink")
         return cls(
@@ -63,6 +67,7 @@ class Settings:
             app_port=int(env.get("APP_PORT", "8700")),
             reconcile_interval=int(env.get("RECONCILE_INTERVAL", "60")),
             backup_keep=int(env.get("BACKUP_KEEP", "14") or "14"),
+            tv_mode=tv_mode,
         )
 
 
