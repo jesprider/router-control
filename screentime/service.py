@@ -26,6 +26,7 @@ from .schedule import (
     in_bedtime,
     plan_end,
 )
+from .tv.plan import ClosedWindow, Window
 from .security import LOCKOUT_SECONDS, MAX_ATTEMPTS, hash_secret, verify_secret
 
 
@@ -558,6 +559,30 @@ class ScreenTime:
             open_ = self._open_session_for_device(r["device_id"]) or self._open_unlock(r["device_id"])
             out[r["mac"]] = not open_
         return out
+
+    def open_window(self, device_id: int) -> Window | None:
+        """The session or unlock running on a device right now, if any."""
+        self._expire()
+        s = self._open_session_for_device(device_id)
+        if s:
+            return Window("session", s["id"], self._kid_actor(s["kid_id"]).name, s["planned_end_at"])
+        u = self._open_unlock(device_id)
+        if u:
+            return Window("unlock", u["id"], None, u["planned_end_at"])
+        return None
+
+    def last_closed_window(self, device_id: int) -> ClosedWindow | None:
+        """The device's most recently ended session or unlock."""
+        r = self.db.one(
+            "SELECT * FROM (SELECT 'session' AS kind, id, kid_id, ended_at, end_reason FROM sessions "
+            "WHERE device_id = ? AND ended_at IS NOT NULL UNION ALL "
+            "SELECT 'unlock', id, NULL, ended_at, end_reason FROM unlocks "
+            "WHERE device_id = ? AND ended_at IS NOT NULL) ORDER BY ended_at DESC, kind = 'session' DESC, id DESC "
+            "LIMIT 1", (device_id, device_id))
+        if not r:
+            return None
+        kid = self._kid_actor(r["kid_id"]).name if r["kid_id"] is not None else None
+        return ClosedWindow(r["kind"], r["id"], kid, r["ended_at"], r["end_reason"])
 
     def next_planned_end(self) -> int | None:
         """The earliest planned end of any running session or unlock."""
