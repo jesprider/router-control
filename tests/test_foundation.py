@@ -21,7 +21,7 @@ def test_migrations_create_all_tables():
         "admins", "kids", "allowance_overrides", "bonuses", "devices", "device_macs",
         "sessions", "unlocks", "bedtime", "audit_log", "app_state",
     } <= names
-    assert db.one("PRAGMA user_version")[0] == SCHEMA_VERSION == 1
+    assert db.one("PRAGMA user_version")[0] == SCHEMA_VERSION == 2
 
 
 def test_migrations_are_idempotent(tmp_path):
