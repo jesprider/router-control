@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import dataclass, field
+from typing import Callable
 
 from .. import audit
 from ..clock import Clock
@@ -45,8 +46,11 @@ class Health:
 
 class RouterSync:
     def __init__(self, service: ScreenTime, router: RouterClient, clock: Clock, db: Database,
-                 interval: int = 60) -> None:
+                 interval: int = 60, held_macs: Callable[[], dict[str, int]] = dict,
+                 on_clients: Callable[[list[ClientInfo]], None] = lambda clients: None) -> None:
         self.service = service
+        self.held_macs = held_macs  # MAC -> until: wait for the TV to be switched off before blocking
+        self.on_clients = on_clients
         self.router = router
         self.clock = clock
         self.db = db
@@ -93,7 +97,18 @@ class RouterSync:
         if upcoming is not None:
             # Wake right after the next session/unlock ends so the device is locked on time.
             wait = min(wait, max(1, upcoming - self.clock.now() + 1))
+        holds = self._holds()
+        if holds:
+            # Block a held device as soon as its hold ends.
+            wait = min(wait, max(1, min(holds.values()) - self.clock.now() + 1))
         return wait
+
+    def _holds(self) -> dict[str, int]:
+        try:
+            return self.held_macs()
+        except Exception:  # a TV problem must never stop the router from locking
+            log.exception("could not read TV holds")
+            return {}
 
     # ---------------------------------------------------------------- reconcile
 
@@ -164,7 +179,10 @@ class RouterSync:
                 self.service.finalize_release(r["id"])
 
             names = {r["mac"]: r["device_name"] for r in rows}
+            held = self._holds()
             for mac, should_block in desired.items():
+                if should_block and mac not in blocked and mac in held:
+                    continue  # the TV is being switched off first; blocked on a later run
                 if should_block and mac not in blocked:
                     conn.block(mac, f"screentime: {names.get(mac, mac)}")
                     blocked.add(mac)
@@ -181,6 +199,10 @@ class RouterSync:
                 self.db.set_state(FORCE_KEY, None)
 
             self.clients = conn.clients()
+            try:
+                self.on_clients(self.clients)
+            except Exception:
+                log.exception("could not record TV addresses")
             self._set(True, None)
 
     # ---------------------------------------------------------------- thread

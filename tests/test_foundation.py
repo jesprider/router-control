@@ -21,7 +21,7 @@ def test_migrations_create_all_tables():
         "admins", "kids", "allowance_overrides", "bonuses", "devices", "device_macs",
         "sessions", "unlocks", "bedtime", "audit_log", "app_state",
     } <= names
-    assert db.one("PRAGMA user_version")[0] == SCHEMA_VERSION == 1
+    assert db.one("PRAGMA user_version")[0] == SCHEMA_VERSION == 2
 
 
 def test_migrations_are_idempotent(tmp_path):
@@ -77,3 +77,15 @@ def test_normalize_mac_accepts_common_formats(raw):
 def test_normalize_mac_rejects_garbage(raw):
     with pytest.raises(ValueError):
         normalize_mac(raw)
+
+
+def test_tv_mode_setting(tmp_path):
+    import pytest
+
+    from screentime.config import Settings
+
+    env = {"DATA_DIR": str(tmp_path)}
+    assert Settings.from_env(env).tv_mode == "webos"
+    assert Settings.from_env({**env, "TV_MODE": "fake"}).tv_mode == "fake"
+    with pytest.raises(ValueError):
+        Settings.from_env({**env, "TV_MODE": "other"})

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from screentime.config import Settings
 from screentime.router.fake import FakeRouter
+from screentime.tv.fake import FakeTv
 from screentime.web.app import create_app
 
 
@@ -19,7 +20,8 @@ def make_settings(tmp_path: Path) -> Settings:
 
 def make_client(tmp_path, clock):
     router = FakeRouter()
-    app = create_app(make_settings(tmp_path), clock=clock, router=router, start_sync=False)
+    app = create_app(make_settings(tmp_path), clock=clock, router=router, tv_client=FakeTv(), start_sync=False)
+    app.state.tv.background = False  # tests call step() and look at the result straight away
     return TestClient(app), app
 
 

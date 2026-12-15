@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -10,6 +11,7 @@ from .. import audit
 from ..clock import day_bounds, hhmm, local_dt
 from ..schedule import WEEKDAYS, infer_mode_fields
 from ..service import RuleError
+from ..tv import store as tv_store
 from .deps import admin_actor, check_csrf, flash, redirect, render, require_admin
 
 router = APIRouter(prefix="/admin")
@@ -44,6 +46,26 @@ ACTION_LABELS = {
     "access_control_force_enable": "Turned on Access Control anyway",
     "router_error": "Router not responding",
     "router_recovered": "Router back in sync",
+    "tv_pair": "Paired TV",
+    "tv_unpair": "Unpaired TV",
+    "tv_off": "TV switched off",
+}
+
+TV_STATUS = {
+    "paired": "Paired",
+    "unpaired": "Not paired",
+    "pairing": "Accept the prompt on the TV with the remote…",
+    "refused": "Refused on the TV",
+    "unreachable": "TV not reachable — is it on, with an address on the home network?",
+    "no_answer": "No answer on the TV",
+    "key_rejected": "Not paired — pair again",
+}
+
+TV_TEST_FLASH = {
+    "ok": ("Sent. Check the TV.", "ok"),
+    "unreachable": ("TV not reachable — is it on, with an address on the home network?", "error"),
+    "key_rejected": ("The TV no longer accepts this app. Pair again.", "error"),
+    "not_paired": ("Pair the TV first.", "error"),
 }
 
 END_REASONS = {
@@ -100,7 +122,8 @@ def now_page(request: Request, admin: dict = Depends(require_admin)):
     svc = _svc(request)
     sync = request.app.state.sync
     kids = [svc.kid_status(k["id"]) for k in svc.list_kids()]
-    return render(request, "admin_now.html", devices=svc.list_devices(), kids=kids, health=sync.health,
+    tvs = {t.device_id: t for t in tv_store.all_tvs(svc.db)}
+    return render(request, "admin_now.html", devices=svc.list_devices(), kids=kids, health=sync.health, tvs=tvs,
                   paused_until=sync.paused_until(), bonus_buttons=BONUS_BUTTONS,
                   unlock_presets=UNLOCK_PRESETS, tab="now")
 
@@ -335,34 +358,64 @@ def devices_list(request: Request, admin: dict = Depends(require_admin)):
     return render(request, "admin_devices.html", devices=_svc(request).list_devices(), tab="devices")
 
 
+def _tv_fields(form) -> tuple[str | None, str | None]:
+    """The TV control part of the device form: (kind or None, manual address or None)."""
+    kind = (form.get("tv_kind") or "").strip() or None
+    if kind is not None and kind not in tv_store.KINDS:
+        raise RuleError("invalid", "Unknown TV type")
+    host = (form.get("tv_host") or "").strip() or None
+    if host is not None:
+        try:
+            host = str(ipaddress.ip_address(host))
+        except ValueError:
+            raise RuleError("invalid", f"Not an IP address: {host}")
+    return kind, host
+
+
+def _device_page(request: Request, device: dict | None, status_code: int = 200, form=None):
+    tv = tv_store.get(_svc(request).db, device["id"]) if device else None
+    if form is not None:
+        name, macs = form.get("name", ""), form.get("macs", "")
+        tv_kind, tv_host = form.get("tv_kind", ""), form.get("tv_host", "")
+    else:
+        name, macs = (device["name"], "\n".join(device["macs"])) if device else ("", "")
+        tv_kind, tv_host = (tv.kind, tv.host_manual or "") if tv else ("", "")
+    return render(request, "admin_device_edit.html", status_code=status_code, device=device, name=name,
+                  macs=macs, tv=tv, tv_kind=tv_kind, tv_host=tv_host, tv_kinds=tv_store.KINDS,
+                  tv_status=TV_STATUS, clients=_clients(request, _used_macs(request)), tab="devices")
+
+
 @router.get("/devices/new")
 def device_new_form(request: Request, admin: dict = Depends(require_admin)):
-    return render(request, "admin_device_edit.html", device=None, name="", macs="",
-                  clients=_clients(request, _used_macs(request)), tab="devices")
+    return _device_page(request, None)
 
 
 @router.post("/devices/new")
 async def device_new(request: Request, admin: dict = Depends(require_admin)):
     form = await request.form()
     check_csrf(request, form.get("csrf"))
+    svc = _svc(request)
     try:
-        _svc(request).create_device(form.get("name", ""), _parse_macs(form), admin_actor(admin))
+        tv_kind, tv_host = _tv_fields(form)
+        device_id = svc.create_device(form.get("name", ""), _parse_macs(form), admin_actor(admin))
     except RuleError as e:
         flash(request, str(e), "error")
-        return render(request, "admin_device_edit.html", status_code=422, device=None, name=form.get("name", ""),
-                      macs=form.get("macs", ""), clients=_clients(request, _used_macs(request)), tab="devices")
+        return _device_page(request, None, 422, form)
+    tv_store.configure(svc.db, device_id, tv_kind, tv_host)
     flash(request, "Device added. It will be blocked until a kid starts a session or you unlock it.", "ok")
     return redirect("/admin/devices")
 
 
-@router.get("/devices/{device_id}")
-def device_edit_form(request: Request, device_id: int, admin: dict = Depends(require_admin)):
+def _device_or_404(request: Request, device_id: int) -> dict:
     try:
-        d = _svc(request).device_state(device_id)
+        return _svc(request).device_state(device_id)
     except RuleError:
         raise HTTPException(404, "Not found")
-    return render(request, "admin_device_edit.html", device=d, name=d["name"], macs="\n".join(d["macs"]),
-                  clients=_clients(request, _used_macs(request)), tab="devices")
+
+
+@router.get("/devices/{device_id}")
+def device_edit_form(request: Request, device_id: int, admin: dict = Depends(require_admin)):
+    return _device_page(request, _device_or_404(request, device_id))
 
 
 @router.post("/devices/{device_id}")
@@ -371,17 +424,43 @@ async def device_edit(request: Request, device_id: int, admin: dict = Depends(re
     check_csrf(request, form.get("csrf"))
     svc = _svc(request)
     try:
+        tv_kind, tv_host = _tv_fields(form)
         svc.update_device(device_id, form.get("name", ""), _parse_macs(form), admin_actor(admin))
     except RuleError as e:
         flash(request, str(e), "error")
-        try:
-            d = svc.device_state(device_id)
-        except RuleError:
-            raise HTTPException(404, "Not found")
-        return render(request, "admin_device_edit.html", status_code=422, device=d, name=form.get("name", ""),
-                      macs=form.get("macs", ""), clients=_clients(request, _used_macs(request)), tab="devices")
+        return _device_page(request, _device_or_404(request, device_id), 422, form)
+    tv_store.configure(svc.db, device_id, tv_kind, tv_host)
     flash(request, "Saved.", "ok")
     return redirect("/admin/devices")
+
+
+@router.post("/devices/{device_id}/tv/pair")
+def device_tv_pair(request: Request, device_id: int, csrf: str = Form(""), admin: dict = Depends(require_admin)):
+    check_csrf(request, csrf)
+    _device_or_404(request, device_id)
+    try:
+        request.app.state.tv.start_pairing(device_id, admin_actor(admin))
+    except RuleError as e:
+        return _fail(request, e, f"/admin/devices/{device_id}")
+    return redirect(f"/admin/devices/{device_id}")
+
+
+@router.post("/devices/{device_id}/tv/test")
+def device_tv_test(request: Request, device_id: int, csrf: str = Form(""), admin: dict = Depends(require_admin)):
+    check_csrf(request, csrf)
+    _device_or_404(request, device_id)
+    flash(request, *TV_TEST_FLASH[request.app.state.tv.test_message(device_id)])
+    return redirect(f"/admin/devices/{device_id}")
+
+
+@router.post("/devices/{device_id}/tv/unpair")
+def device_tv_unpair(request: Request, device_id: int, csrf: str = Form(""),
+                     admin: dict = Depends(require_admin)):
+    check_csrf(request, csrf)
+    _device_or_404(request, device_id)
+    request.app.state.tv.unpair(device_id, admin_actor(admin))
+    flash(request, "TV unpaired. It won't get messages or be switched off any more.", "ok")
+    return redirect(f"/admin/devices/{device_id}")
 
 
 @router.post("/devices/{device_id}/delete")

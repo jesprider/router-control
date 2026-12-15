@@ -1,5 +1,6 @@
 {% extends "admin_base.html" %}
 {% block title %}{{ device.name if device else 'New device' }} · Screen time{% endblock %}
+{% block head %}{% if tv and tv.status == 'pairing' %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
 {% block content %}
 <p><a href="/admin/devices">← Devices</a></p>
 <section class="card">
@@ -20,9 +21,48 @@
       {% endfor %}
     </fieldset>
     {% endif %}
+    <fieldset class="stack">
+      <legend>TV control</legend>
+      <label>Type
+        <select name="tv_kind">
+          <option value="" {{ 'selected' if not tv_kind }}>None — the router lock only</option>
+          {% for k, label in tv_kinds.items() %}<option value="{{ k }}" {{ 'selected' if tv_kind == k }}>{{ label }}</option>{% endfor %}
+        </select>
+        <span class="small muted" style="font-weight:400">The app shows warnings on the TV before time runs out and switches it off when it locks.</span>
+      </label>
+      <label>TV address (optional)
+        <input name="tv_host" value="{{ tv_host }}" maxlength="45" placeholder="{{ tv.host_seen if tv and tv.host_seen else 'found through the router' }}">
+        <span class="small muted" style="font-weight:400">Leave empty to use the address the router reports for this device.</span>
+      </label>
+    </fieldset>
     <button class="btn btn-primary" type="submit">{{ 'Save' if device else 'Add device' }}</button>
   </form>
 </section>
+{% if device and tv %}
+<section class="card">
+  <h2>TV control</h2>
+  <p>Address: {% if tv.host %}<code>{{ tv.host }}</code> <span class="muted small">{{ '(entered by you)' if tv.host_manual else '(found through the router)' }}</span>{% else %}<span class="muted">not found yet — turn the TV on and wait a minute, or enter its address above</span>{% endif %}</p>
+  <p>Status: <strong>{{ tv_status.get(tv.status, tv.status) }}</strong></p>
+  {% if not tv.paired and tv.status != 'pairing' %}
+  <p class="small muted">Turn the TV on, then press Pair and accept the prompt on the TV with the remote. If the TV has Settings → Network → LG Connect Apps, turn that on first.</p>
+  {% endif %}
+  <div class="row">
+    {% if tv.status != 'pairing' %}
+    <form method="post" action="/admin/devices/{{ device.id }}/tv/pair" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn {{ 'btn-quiet' if tv.paired else 'btn-primary' }} btn-sm" type="submit">{{ 'Pair again' if tv.paired else 'Pair' }}</button>
+    </form>
+    {% endif %}
+    {% if tv.paired %}
+    <form method="post" action="/admin/devices/{{ device.id }}/tv/test" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-quiet btn-sm" type="submit">Test</button>
+    </form>
+    <form method="post" action="/admin/devices/{{ device.id }}/tv/unpair" class="inline" data-confirm="Unpair the TV? It won't get messages or be switched off any more.">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-quiet btn-sm" type="submit">Unpair</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 {% if device %}
 <section class="card">
   <form method="post" action="/admin/devices/{{ device.id }}/delete" data-confirm="Stop controlling {{ device.name }}? It will get normal internet again.">

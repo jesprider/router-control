@@ -17,6 +17,7 @@ services:
       ROUTER_PASSWORD: ${ROUTER_PASSWORD:-}
       ROUTER_USE_HTTPS: ${ROUTER_USE_HTTPS:-false}
       ROUTER_VERIFY_SSL: ${ROUTER_VERIFY_SSL:-false}
+      TV_MODE: ${TV_MODE:-webos}
       TZ: ${TZ:-Europe/Berlin}
       BACKUP_KEEP: ${BACKUP_KEEP:-14}
       SECRET_KEY: ${SECRET_KEY:-}
