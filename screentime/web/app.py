@@ -71,7 +71,7 @@ def create_app(settings: Settings, *, clock: Clock | None = None, router: Router
 
     app = FastAPI(title="Screen time", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, session_cookie="screentime",
-                       max_age=SESSION_MAX_AGE, same_site="strict", https_only=False)
+                       max_age=SESSION_MAX_AGE, same_site="lax", https_only=False)
     app.state.settings = settings
     app.state.service = service
     app.state.sync = sync

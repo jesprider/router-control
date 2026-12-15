@@ -211,7 +211,7 @@ This is part of the same app as the kids' screen. An "Admin" link on the kids' s
 - Removing an admin or resetting their password logs them out everywhere.
 - The app talks to the router over HTTPS if "Local Management via HTTPS" is enabled on the router. That's recommended, and the app falls back to HTTP if it isn't.
 - The app itself is served over plain HTTP on the home network in v1.
-- Parent actions use a login session cookie (HTTP-only, SameSite=Strict) and form protection against cross-site requests.
+- Parent actions use a login session cookie (HTTP-only, SameSite=Lax) and a form token against cross-site requests. Not Strict: a browser withholds a Strict cookie when the app is opened from another app or site, and the blank session in the reply then replaces the login.
 
 ### 5.8 Technology and deployment
 

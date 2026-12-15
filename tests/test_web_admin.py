@@ -3,6 +3,7 @@ import re
 import pytest
 
 from screentime.service import Actor
+from screentime.web import admin as admin_routes, kids as kids_routes
 
 from .web_helpers import csrf, login, make_client
 
@@ -49,7 +50,22 @@ def test_session_cookie_lasts_30_days(env):
     client, *_ = env
     r = login(client)
     cookie = r.headers["set-cookie"]
-    assert "Max-Age=2592000" in cookie and "samesite=strict" in cookie.lower() and "httponly" in cookie.lower()
+    assert "Max-Age=2592000" in cookie and "httponly" in cookie.lower()
+
+
+def test_session_cookie_is_sent_when_arriving_from_another_app_or_site(env):
+    # Strict would be withheld on such a visit, and the reply's blank session would then replace the login.
+    client, *_ = env
+    assert "samesite=lax" in login(client).headers["set-cookie"].lower()
+
+
+def test_every_form_rejects_a_post_without_its_csrf_token(env):
+    client, *_ = env
+    login(client)
+    paths = [r.path for r in [*admin_routes.router.routes, *kids_routes.router.routes] if "POST" in r.methods]
+    assert "/admin/logout" in paths and "/kid/{kid_id}/start" in paths
+    accepted = [p for p in paths if client.post(re.sub(r"{\w+}", "1", p), follow_redirects=False).status_code != 400]
+    assert accepted == []
 
 
 def test_unlock_and_lock_buttons(env):
