@@ -191,7 +191,7 @@ class TvWorker:
         except TvPairTimeout:
             status = "no_answer"
         except Exception as e:  # TvUnreachable and anything unexpected
-            log.info("Pairing the TV for device %s failed: %s", device_id, type(e).__name__)
+            log.info("Pairing the TV for device %s failed: %s: %s", device_id, type(e).__name__, e)
             status = "unreachable"
         else:
             if store.get(self.db, device_id) is None:

@@ -123,7 +123,7 @@ def test_unreachable_tv_records_and_releases_hold(svc, worker, fake_tv, admin, p
     svc.unlock(paired, admin, None)
     worker.step()
     svc.lock(paired, admin)
-    assert worker.held_macs() == {MAC: clock.now() + 8}
+    assert worker.held_macs() == {MAC: clock.now() + 12}
     fake_tv.reachable = False
     worker.step()
     assert worker.held_macs() == {}
@@ -136,7 +136,7 @@ def test_unreachable_tv_records_and_releases_hold(svc, worker, fake_tv, admin, p
 def test_hold_expires_on_its_own(svc, worker, admin, paired, clock):
     svc.unlock(paired, admin, None)
     svc.lock(paired, admin)
-    clock.advance(8)
+    clock.advance(12)
     assert worker.held_macs() == {}
 
 
@@ -328,3 +328,11 @@ def test_leftover_pairing_status_is_reset_on_start(worker, db, tv, key, status):
     store.set_status(db, tv, "pairing", key=key)
     worker.recover()
     assert store.get(db, tv).status == status
+
+
+def test_pairing_failure_logs_the_cause(worker, fake_tv, db, tv, admin, caplog):
+    caplog.set_level(logging.INFO)
+    store.configure(db, tv, "lgwebos", HOST)
+    fake_tv.pair_result = TvUnreachable("Can't reach the TV at 10.0.0.5 (WSServerHandshakeError)")
+    worker._pair(tv, HOST, admin)
+    assert "WSServerHandshakeError" in caplog.text

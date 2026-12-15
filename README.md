@@ -39,9 +39,9 @@ A device can be marked as an **LG webOS TV** and paired once from its page in th
 - **Warnings** pop up on the TV 5 minutes, 1 minute, 30 seconds and 10 seconds before a session or a timed unlock ends.
 - **At lock** the TV shows *Time's up*, *Bedtime* or *Locked by a parent* and switches to standby a few seconds later. When a kid presses **Stop** it switches off straight away.
 - The router block still happens, a few seconds after the switch-off, as the safety net. A TV that's already off, or can't be reached, doesn't hold anything up.
-- Only devices you set to LG webOS and paired are ever sent anything. The TV needs *LG Connect Apps* enabled (Settings → Network). Setup: [install guide](docs/install.md#lg-tv-switch-it-off-at-lock).
+- Only devices you set to LG webOS and paired are ever sent anything. Give the TV a fixed address in the router: a locked TV can't get one. Setup: [install guide](docs/install.md#lg-tv-switch-it-off-at-lock).
 
-The design is in [`docs/superpowers/specs/2026-12-14-lg-tv-control-design.md`](docs/superpowers/specs/2026-12-14-lg-tv-control-design.md). Status: covered by tests against a simulated TV; **not yet tried on a real LG TV**.
+The design is in [`docs/superpowers/specs/2026-12-14-lg-tv-control-design.md`](docs/superpowers/specs/2026-12-14-lg-tv-control-design.md). Status: **tried on a real 2018 LG TV (webOS 4)** on 2026-12-15, with the simulated router: pairing, test message, all four warnings over a playing video, switch-off when an unlock ran out and on **Lock** (about 7 s from Lock to standby), and a lock with the TV already off. The full run with the real router on the server is still to do.
 
 ## Install
 
@@ -123,4 +123,4 @@ This runs right after every change, and every 60 seconds. After a failure it ret
 
 Blocking a MAC stops the device from opening new connections; already-open ones can survive (see [Known limitation](#known-limitation-video-thats-already-playing-keeps-playing)).
 
-A second background thread (`tv/worker.py`) handles paired TVs: it shows the warnings, and when a device locks it switches the TV off. The router sync leaves a locking TV's MACs unblocked for at most 8 seconds so the switch-off can get through first.
+A second background thread (`tv/worker.py`) handles paired TVs: it shows the warnings, and when a device locks it switches the TV off. The router sync leaves a locking TV's MACs unblocked for at most 12 seconds so the switch-off can get through first. That matters: on the Archer C80 a blocked device can't even get an address on the home network, so the app couldn't reach the TV afterwards.

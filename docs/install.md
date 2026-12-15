@@ -119,8 +119,8 @@ Remove the made-up device again before switching to the real router.
 
 For LG smart TVs (webOS) the app can show warnings on the TV and switch it off when it locks, so a video that's already playing stops too.
 
-1. On the TV: **Settings → All Settings → Network → LG Connect Apps** → on. (The menu path varies a little between webOS versions.)
-2. Recommended: give the TV a fixed address in the router (an *address reservation* in its DHCP settings). The app finds the TV's address through the router anyway, but a fixed one also works while the TV isn't listed.
+1. **Give the TV a fixed address** in the router (an *address reservation* in its DHCP settings, for the TV's MAC). This is needed: while the TV is locked the router doesn't give it an address at all (its network settings then show one starting with 169.254), and a fixed one means the app always finds it again. To see the TV's address: **Settings → All Settings → Network → Wi-Fi Connection** (or **Wired Connection**) **→ Advanced**.
+2. If the TV has **Settings → All Settings → Network → LG Connect Apps**, turn it on. Many TVs don't show this switch any more; their remote control is always on.
 3. In the app: **Devices → your TV → TV control → LG webOS TV**, **Save**. The page shows the address it found. If it says *not found yet*, turn the TV on, wait a minute and reload, or type the address.
 4. Turn the TV on, press **Pair**, and accept the prompt on the TV with the remote within two minutes. The TV shows *Screen time is connected* and the page says **Paired**. **Test** shows a message on the TV any time.
 
@@ -184,7 +184,7 @@ Database changes are applied automatically when the new version starts. To go ba
 | "Permission denied" on `/data` in the logs | The data folder must belong to `PUID:PGID` ([step 2](#2-settings)) |
 | `port is already allocated` | Another app uses that port: change `APP_PORT` |
 | Red "Router not responding" banner | `ROUTER_HOST`, the password, the HTTPS setting. Is someone logged in to the router's web page? Try `router-check` |
-| TV control says *TV not reachable* | Is the TV on and on the same network? Is LG Connect Apps on? Right address on the device page? |
+| TV control says *TV not reachable* | Is the TV on, and unlocked? A locked TV has no address on the home network. Is the address on the device page the TV's reserved one? Is LG Connect Apps on, if the TV has that switch? |
 | TV control says *Refused* / *No answer* | Press **Pair** again and accept the prompt on the TV with the remote |
 | A kid's PIN is locked | It unlocks after 5 minutes, or set a new PIN on the kid's page |
 | Admin locked out | It unlocks after 5 minutes, or use `reset-password` |

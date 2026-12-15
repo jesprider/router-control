@@ -18,7 +18,7 @@ def unlock(ends_at=END, id=1):
 def test_constants_match_spec():
     assert plan.WARNINGS == (300, 60, 30, 10)
     assert (plan.LATE_LIMIT, plan.REARM_AFTER, plan.OFF_PAUSE, plan.HOLD_SECONDS, plan.RESTART_WINDOW) == \
-        (15, 300, 5, 8, 120)
+        (15, 300, 5, 12, 120)
 
 
 def test_warning_texts():
@@ -125,9 +125,9 @@ def test_pending_lock_rules():
 
 def test_hold_until_bounded():
     c = closed()
-    assert hold_until(cfg(), True, c, END) == END + 8
-    assert hold_until(cfg(), True, c, END + 7) == END + 8
-    assert hold_until(cfg(), True, c, END + 8) is None
+    assert hold_until(cfg(), True, c, END) == END + 12
+    assert hold_until(cfg(), True, c, END + 11) == END + 12
+    assert hold_until(cfg(), True, c, END + 12) is None
     assert hold_until(cfg(handled=END), True, c, END + 1) is None
 
 

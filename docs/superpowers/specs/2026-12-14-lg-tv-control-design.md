@@ -44,10 +44,10 @@ Success: when a kid's time is up, they see it coming on the TV, and then the TV 
   - `await power_off()` switches to standby (it does nothing if the TV reports it's already off).
   - `await disconnect()`.
   - It tries `wss://:3001` first and falls back to `ws://:3000`, which covers both older and current firmware.
-- **TV setting:** *LG Connect Apps* must be on (webOS 4: Settings → All Settings → Network → LG Connect Apps). The install guide must say so.
+- **TV setting:** *LG Connect Apps* must be on where the TV has that switch (webOS 4: Settings → All Settings → Network → LG Connect Apps). The reference TV doesn't show it and accepts remote control anyway.
 - **The TV's IP address is needed.** The router already reports connected clients (MAC, IP, hostname) on every sync (`RouterSync.clients`). The device already has its MACs.
-- **Unknown, to check on the real TV and router:** whether the C80's Access Control blacklist also cuts the TV off from the app on the home network. If it does, a command sent after the block would fail. The design sends the switch-off **before** the router block, so it works either way.
-- **Unknown, to check on the real TV:** how quickly pop-ups can follow each other, and whether a pop-up still shows over full-screen video in Netflix and YouTube.
+- **Checked on the real TV and router:** the C80's Access Control blacklist cuts the TV off from the home network too. A blocked TV doesn't even get an address (it falls back to 169.254.x.x), so a command sent after the block would fail. Hence the switch-off goes out **before** the block, and the TV needs a reserved address.
+- **Checked on the real TV:** pop-ups show over full-screen video. The final 5-4-3-2-1 (6.6) is not built.
 
 ## 4. Approaches considered
 
@@ -115,7 +115,7 @@ For a device that's unlocked with a known end, the TV worker shows pop-ups at th
 | Kid pressed **Stop** | switch off right away, no message |
 
 - The ~5 s pause is so the message can be read before the screen goes dark.
-- **Order with the router (decided after review):** the switch-off is sent before the router blocks the device, for every kind of lock. A paired TV-controlled device that just locked is held open at the router until the TV worker has finished its at-lock step (message, ~5 s pause, switch-off) or **8 s** have passed, whichever comes first. Only that device is held back; every other device, and the rest of the sync, goes on as normal. This works the same for planned ends and pressed locks, and costs at most a few extra seconds of internet. `RouterSync.next_wait` wakes again when the hold ends.
+- **Order with the router (decided after review):** the switch-off is sent before the router blocks the device, for every kind of lock. A paired TV-controlled device that just locked is held open at the router until the TV worker has finished its at-lock step (message, ~5 s pause, switch-off) or **12 s** have passed, whichever comes first (8 s at first; raised after the real TV took ~7 s from Lock to standby). Only that device is held back; every other device, and the rest of the sync, goes on as normal. This works the same for planned ends and pressed locks, and costs at most a few extra seconds of internet. `RouterSync.next_wait` wakes again when the hold ends.
 - **Other ways a device locks (decided after review):** the TV worker reacts to the device going from open to blocked, whatever caused it, so locks that nobody can predict are covered too:
   - a parent changes bedtime or a one-off allowance so a running session ends now → `Bedtime, <kid>` or `Time's up, <kid>`, by the session's end reason
   - a kid is deleted while their session runs → `Locked by a parent`
@@ -139,7 +139,7 @@ On start-up the TV worker takes the current state as its starting point and send
 1. **Storage.** New columns on `devices` or a small `tvs` table (kind, manual address, last seen address, client key, pairing status, last error, last switch-off result and time), via a new migration. The key is stored in the database like other app secrets. It stays in backups, which already live only in the data folder.
 2. **Interface.** A small `TvClient` protocol (connect with a key, show a message, power off, pair) with the aiowebostv implementation and a **fake TV** for tests and for local runs, mirroring `router/fake.py`. Tests use the fake and a fake clock. No test talks to a real TV.
 3. **Connection.** Connect per command and disconnect afterwards, or keep one connection open per paired TV. The builder's call; the requirement is that a warning or switch-off goes out within about 2 s when the TV is reachable.
-4. **How the per-device hold is built** (5.4): any mechanism, as long as it's per device, bounded at 8 s, and the router sync never waits on the TV otherwise.
+4. **How the per-device hold is built** (5.4): any mechanism, as long as it's per device, bounded at 12 s, and the router sync never waits on the TV otherwise.
 5. **Timing of the TV worker's wake-ups**: it should wake right before each warning moment and each planned end, and on `on_change`.
 6. **The final 5-4-3-2-1.** Only after trying it on the real TV. If pop-ups queue up and fall behind, leave it out.
 
@@ -150,6 +150,22 @@ On start-up the TV worker takes the current state as its starting point and send
 - Parent Lock while streaming: "Locked by a parent", TV off.
 - With the TV off at lock: no error shown, router still blocks.
 - Check whether the router block cuts the app off from the TV (send Test while locked).
+
+## 7a. Results on the reference TV (2026-12-15)
+
+A 2018 LG TV on webOS 4, wired, with the app on a laptop and the simulated router:
+
+| Check | Result |
+|---|---|
+| Pairing | Worked on the second attempt; the first failed as "not reachable" (cause now logged) |
+| Test message | Shown |
+| Warnings 5 min / 1 min / 30 s / 10 s | All shown over a playing video |
+| Unlock ran out | *Time's up*, standby 5 s after the end |
+| Parent Lock during video | *Locked by a parent*, standby 7 s after Lock |
+| Lock with the TV off | Gave up after 4 s; Now page shows *TV didn't respond* |
+| Router block vs. home network | A blocked TV gets no address (169.254.x.x) |
+
+Still to do: the same run with the app on the server and the real router.
 
 ## 8. Docs
 

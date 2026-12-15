@@ -44,7 +44,7 @@
   <p>Address: {% if tv.host %}<code>{{ tv.host }}</code> <span class="muted small">{{ '(entered by you)' if tv.host_manual else '(found through the router)' }}</span>{% else %}<span class="muted">not found yet — turn the TV on and wait a minute, or enter its address above</span>{% endif %}</p>
   <p>Status: <strong>{{ tv_status.get(tv.status, tv.status) }}</strong></p>
   {% if not tv.paired and tv.status != 'pairing' %}
-  <p class="small muted">Turn the TV on and enable Settings → Network → LG Connect Apps, then press Pair and accept the prompt on the TV with the remote.</p>
+  <p class="small muted">Turn the TV on, then press Pair and accept the prompt on the TV with the remote. If the TV has Settings → Network → LG Connect Apps, turn that on first.</p>
   {% endif %}
   <div class="row">
     {% if tv.status != 'pairing' %}

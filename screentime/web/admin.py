@@ -56,14 +56,14 @@ TV_STATUS = {
     "unpaired": "Not paired",
     "pairing": "Accept the prompt on the TV with the remote…",
     "refused": "Refused on the TV",
-    "unreachable": "TV not reachable — is it on, and is LG Connect Apps enabled?",
+    "unreachable": "TV not reachable — is it on, with an address on the home network?",
     "no_answer": "No answer on the TV",
     "key_rejected": "Not paired — pair again",
 }
 
 TV_TEST_FLASH = {
     "ok": ("Sent. Check the TV.", "ok"),
-    "unreachable": ("TV not reachable — is it on, and is LG Connect Apps enabled?", "error"),
+    "unreachable": ("TV not reachable — is it on, with an address on the home network?", "error"),
     "key_rejected": ("The TV no longer accepts this app. Pair again.", "error"),
     "not_paired": ("Pair the TV first.", "error"),
 }

@@ -15,7 +15,7 @@ WARNINGS = (300, 60, 30, 10)  # seconds before the end
 LATE_LIMIT = 15               # a warning later than this is skipped, not sent late
 REARM_AFTER = 300             # warnings come again if the end moves this much later
 OFF_PAUSE = 5                 # seconds between the at-lock message and the switch-off
-HOLD_SECONDS = 8              # longest the router block waits for the switch-off
+HOLD_SECONDS = 12             # longest the router block waits for the switch-off (real TV: ~7 s)
 RESTART_WINDOW = 120          # a lock older than this is never acted on
 
 
