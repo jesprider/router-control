@@ -1,7 +1,7 @@
 # Switching the TV off at lock (LG webOS): design
 
 Date: 2026-12-14
-Status: approved 2026-12-14
+Status: approved 2026-12-14, merged 2026-12-15. Updated to match what was built.
 
 ## 1. Intent and why
 
@@ -25,7 +25,7 @@ Success: when a kid's time is up, they see it coming on the TV, and then the TV 
 ### Non-goals
 - Other TV brands (Samsung, Android TV, Fire TV, Roku, Apple TV). The design keeps the TV part behind a small interface so one can be added later, but only LG webOS is built now.
 - Switching the TV **on** (Wake-on-LAN) when a session starts.
-- A live per-second countdown on the TV. webOS pop-ups can't be updated in place. A final 5-4-3-2-1 may be added only if the real TV shows pop-ups fast enough (see 6.3).
+- A live per-second countdown on the TV. webOS pop-ups can't be updated in place. A final 5-4-3-2-1 may be added only if the real TV shows pop-ups fast enough (see section 6, item 6).
 - Stopping offline use (antenna, HDMI console, USB) while the device stays locked. The app only acts at the moment of locking. A kid who switches the TV back on can watch antenna TV, as today.
 - Installing anything on the TV.
 
@@ -37,7 +37,7 @@ Success: when a kid's time is up, they see it coming on the TV, and then the TV 
 
 ## 3. Constraints
 
-- **Library:** [`aiowebostv`](https://github.com/home-assistant-libs/aiowebostv) 2.0.3 (Home Assistant's LG client; Python ≥3.12; depends on aiohttp and wakeonlan). It's asyncio-only, while the app's background work runs in threads, so the TV worker runs its own event loop in its own thread. Relevant API:
+- **Library:** [`aiowebostv`](https://github.com/home-assistant-libs/aiowebostv) 2.0.3 (Home Assistant's LG client; Python ≥3.12; depends on aiohttp and wakeonlan). It's asyncio-only, while the app's background work runs in threads, so each command runs its own short event loop in a background thread. Relevant API:
   - `WebOsClient(host, client_key=None, connect_timeout=2)`, `await connect()`; after a successful first pairing, `client.client_key` holds the key to store.
   - Pairing: `connect()` without a key makes the TV show its prompt and waits up to 130 s for the answer. A refusal raises `WebOsTvPairError`. Other failures raise `WebOsTvConnectionError`. A key the TV no longer accepts (after a factory reset, or if the app is removed on the TV) shows up as `WebOsTvPairError` or a new prompt.
   - `await send_message(text)` shows a pop-up (`system.notifications/createToast`).
@@ -47,7 +47,7 @@ Success: when a kid's time is up, they see it coming on the TV, and then the TV 
 - **TV setting:** *LG Connect Apps* must be on where the TV has that switch (webOS 4: Settings → All Settings → Network → LG Connect Apps). The reference TV doesn't show it and accepts remote control anyway.
 - **The TV's IP address is needed.** The router already reports connected clients (MAC, IP, hostname) on every sync (`RouterSync.clients`). The device already has its MACs.
 - **Checked on the real TV and router:** the C80's Access Control blacklist cuts the TV off from the home network too. A blocked TV doesn't even get an address (it falls back to 169.254.x.x), so a command sent after the block would fail. Hence the switch-off goes out **before** the block, and the TV needs a reserved address.
-- **Checked on the real TV:** pop-ups show over full-screen video. The final 5-4-3-2-1 (6.6) is not built.
+- **Checked on the real TV:** pop-ups show over full-screen video. The final 5-4-3-2-1 (section 6, item 6) is not built.
 
 ## 4. Approaches considered
 
@@ -80,9 +80,9 @@ TV address:  <address>  (found through the router)   [ change ]
 Status:      Not paired                                  [ Pair ]
 ```
 
-1. The parent makes sure the TV is on and *LG Connect Apps* is enabled (the page says so, next to the button).
+1. The parent makes sure the TV is on and unlocked (a locked TV has no address), with *LG Connect Apps* enabled if the TV has that switch.
 2. **Pair** starts the pairing in the background and the page shows *"Accept the prompt on the TV with the remote…"*. It refreshes on its own until the result is in. Pairing can take up to about two minutes while the TV waits for an answer, so it must not hold an HTTP request open.
-3. When it works: the key is stored and the status becomes **Paired**, and a test pop-up "Screen time is connected" appears on the TV. When it fails, the status is one of: *Refused on the TV*, *TV not reachable — is it on, and is LG Connect Apps enabled?*, *No answer on the TV*.
+3. When it works: the key is stored and the status becomes **Paired**, and a test pop-up "Screen time is connected" appears on the TV. When it fails, the status is one of: *Refused on the TV*, *TV not reachable — is it on, with an address on the home network?*, *No answer on the TV*. In practice an unanswered prompt shows as one of the first two, because the library doesn't report it separately. A failed attempt forgets any earlier key.
 4. **Test** (once paired) shows a pop-up on the TV: a quick check any time.
 5. **Unpair** forgets the key.
 
@@ -114,7 +114,8 @@ For a device that's unlocked with a known end, the TV worker shows pop-ups at th
 | Parent pressed **Lock** or **End session** | `Locked by a parent`, then switch off ~5 s later |
 | Kid pressed **Stop** | switch off right away, no message |
 
-- The ~5 s pause is so the message can be read before the screen goes dark.
+- The ~5 s pause is so the message can be read before the screen goes dark. After it, the app checks again that the device is still locked: if a kid started a session meanwhile, the TV stays on.
+- Each TV's commands run in their own short-lived thread, so TVs that lock at the same moment (a shared bedtime) are switched off in parallel.
 - **Order with the router (decided after review):** the switch-off is sent before the router blocks the device, for every kind of lock. A paired TV-controlled device that just locked is held open at the router until the TV worker has finished its at-lock step (message, ~5 s pause, switch-off) or **12 s** have passed, whichever comes first (8 s at first; raised after the real TV took ~7 s from Lock to standby). Only that device is held back; every other device, and the rest of the sync, goes on as normal. This works the same for planned ends and pressed locks, and costs at most a few extra seconds of internet. `RouterSync.next_wait` wakes again when the hold ends.
 - **Other ways a device locks (decided after review):** the TV worker reacts to the device going from open to blocked, whatever caused it, so locks that nobody can predict are covered too:
   - a parent changes bedtime or a one-off allowance so a running session ends now → `Bedtime, <kid>` or `Time's up, <kid>`, by the session's end reason
@@ -131,8 +132,8 @@ On start-up the TV worker takes the current state as its starting point and send
 ### 5.6 What the admin sees
 - **Devices page / edit page:** TV control kind, address, *Paired* / *Not paired* / the last pairing error, and Pair / Test / Unpair.
 - **Now page:** a short line under a TV-controlled device after its last lock, e.g. *"TV switched off <time>"* or *"TV didn't respond at <time> (it may have been off)"*. No red alert for an unreachable TV.
-- **History (audit log):** `tv_pair`, `tv_unpair` (by the admin), `tv_off` (system; detail: `ok` or `unreachable`, and the reason for the lock). Warnings are not logged (too noisy); their failures go to the app log at debug level.
-- **A key the TV refused** at a warning or a lock (the TV was reset, or the app removed on the TV): the device's status changes to *Not paired — pair again* and the Now page shows that. Nothing else changes; the router lock works as before.
+- **History (audit log):** `tv_pair`, `tv_unpair` (by the admin), `tv_off` (system; detail: `ok`, `unreachable`, `key_rejected` or `cancelled`, and the reason for the lock). Warnings are not logged (too noisy); their failures go to the app log at debug level.
+- **A key the TV refused** at a warning or a lock (the TV was reset, or the app removed on the TV): the device's status changes to *Not paired — pair again* and the Now page shows that. Nothing else changes; the router lock works as before. A TV that answers an old key with a new prompt instead of a refusal is given up on after 6 s and shows as not reachable.
 
 ## 6. Parts left to the builder
 
@@ -165,8 +166,8 @@ A 2018 LG TV on webOS 4, wired, with the app on a laptop and the simulated route
 | Lock with the TV off | Gave up after 4 s; Now page shows *TV didn't respond* |
 | Router block vs. home network | A blocked TV gets no address (169.254.x.x) |
 
-Still to do: the same run with the app on the server and the real router.
+Afterwards the owner confirmed it working with the app on the server and the real Archer C80 (2026-12-17).
 
 ## 8. Docs
 
-README: replace "Planned fix" with how the TV control works and what it needs. Install guide: a short "LG TV" section (LG Connect Apps, pairing, address).
+README: how the TV control works and what it needs. Install guide: the "LG TV" section (reserved address, pairing) and troubleshooting.

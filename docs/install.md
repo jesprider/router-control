@@ -75,7 +75,7 @@ Remove the made-up device again before switching to the real router.
    - If it's in **whitelist** mode, the app won't touch it and shows a warning. Switch it to blacklist yourself.
    - If its blacklist already has devices on it, the app won't turn Access Control on without your OK. It shows **Turn on anyway** on the **Router** page.
    - Optionally turn on **Local Management via HTTPS** (System Tools → Administration) and set `ROUTER_USE_HTTPS=true`.
-2. **Reserve fixed addresses** under **Advanced → Network → DHCP Server → Address Reservation**: one for the server, so the kids' bookmark keeps working, and one for the TV if you like.
+2. **Reserve fixed addresses** under **Advanced → Network → DHCP Server → Address Reservation**: one for the server, so the kids' bookmark keeps working, and one for the TV. An LG TV needs it for the [switch-off at lock](#lg-tv-switch-it-off-at-lock); for other TVs it's optional.
 3. **Log out of the router's web page.** The router allows only one login at a time.
 4. In `.env`, set:
    ```ini
@@ -119,12 +119,12 @@ Remove the made-up device again before switching to the real router.
 
 For LG smart TVs (webOS) the app can show warnings on the TV and switch it off when it locks, so a video that's already playing stops too.
 
-1. **Give the TV a fixed address** in the router (an *address reservation* in its DHCP settings, for the TV's MAC). This is needed: while the TV is locked the router doesn't give it an address at all (its network settings then show one starting with 169.254), and a fixed one means the app always finds it again. To see the TV's address: **Settings → All Settings → Network → Wi-Fi Connection** (or **Wired Connection**) **→ Advanced**.
+1. **Give the TV a fixed address** in the router (an *address reservation* in its DHCP settings, for the MAC of the connection the TV uses, Wi-Fi or cable). This is needed: while the TV is locked the router doesn't give it an address at all (its network settings then show one starting with 169.254), and a fixed one means the app always finds it again. If you later move the TV from cable to Wi-Fi or back, reserve an address for that MAC too. To see the TV's address: **Settings → All Settings → Network → Wi-Fi Connection** (or **Wired Connection**) **→ Advanced**.
 2. If the TV has **Settings → All Settings → Network → LG Connect Apps**, turn it on. Many TVs don't show this switch any more; their remote control is always on.
-3. In the app: **Devices → your TV → TV control → LG webOS TV**, **Save**. The page shows the address it found. If it says *not found yet*, turn the TV on, wait a minute and reload, or type the address.
-4. Turn the TV on, press **Pair**, and accept the prompt on the TV with the remote within two minutes. The TV shows *Screen time is connected* and the page says **Paired**. **Test** shows a message on the TV any time.
+3. In the app: **Devices → your TV → TV control → LG webOS TV**, enter the reserved address, **Save**. If you leave the address empty, the app uses the one the router reports.
+4. **Unlock** the TV on the **Now** page and turn it on: a locked TV can't be reached, so it can't be paired either. Open the TV's page again, press **Pair**, and accept the prompt on the TV with the remote within two minutes. The TV shows *Screen time is connected* and the page says **Paired**. **Test** shows a message on the TV any time.
 
-You only pair once. Pair again after a factory reset of the TV, or if the page says *Not paired — pair again*.
+You only pair once. Pair again after a factory reset of the TV, or if the page says *Not paired — pair again*. Don't use **Pair again** while everything works: if that attempt fails, the app drops the working pairing.
 
 | Do this | Expected |
 |---|---|
@@ -147,7 +147,7 @@ docker compose exec screentime screentime backup --list
 
 | In the data folder | What it is |
 |---|---|
-| `screentime.db` (`-wal`, `-shm`) | everything: kids, devices, sessions, admins, history |
+| `screentime.db` (`-wal`, `-shm`) | everything: kids, devices, TV pairings, sessions, admins, history |
 | `backups/` | the copies above |
 | `secret_key` | signs login cookies; if lost, everyone just logs in again |
 
@@ -184,15 +184,15 @@ Database changes are applied automatically when the new version starts. To go ba
 | "Permission denied" on `/data` in the logs | The data folder must belong to `PUID:PGID` ([step 2](#2-settings)) |
 | `port is already allocated` | Another app uses that port: change `APP_PORT` |
 | Red "Router not responding" banner | `ROUTER_HOST`, the password, the HTTPS setting. Is someone logged in to the router's web page? Try `router-check` |
-| TV control says *TV not reachable* | Is the TV on, and unlocked? A locked TV has no address on the home network. Is the address on the device page the TV's reserved one? Is LG Connect Apps on, if the TV has that switch? |
-| TV control says *Refused* / *No answer* | Press **Pair** again and accept the prompt on the TV with the remote |
+| TV control says *TV not reachable* | Is the TV on, and unlocked? A locked TV has no address on the home network. Is the address on the device page the TV's reserved one? Is LG Connect Apps on, if the TV has that switch? If all that is right, press **Pair** again: a missed prompt or a reset TV can show up like this too. The reason for a failed pairing is in the logs (`Pairing the TV`) |
+| TV control says *Refused on the TV* | The prompt was declined or timed out. Press **Pair** again and accept it with the remote |
 | A kid's PIN is locked | It unlocks after 5 minutes, or set a new PIN on the kid's page |
 | Admin locked out | It unlocks after 5 minutes, or use `reset-password` |
 
 **Security:**
 
 - Keep the app on your home network. Don't forward its port on the router.
-- The router password lives only in `.env` (or your platform's settings), which the app never logs or shows.
+- The router password lives only in `.env` (or your platform's settings), which the app never logs or shows. A TV's pairing key is in the database, and so in the backups; the app never logs or shows it either.
 
 ---
 

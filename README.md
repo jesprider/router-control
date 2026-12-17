@@ -13,12 +13,14 @@ The router only knows devices, not people, so it can't tell two kids apart on on
   - set bedtime
   - see stats and an audit log of who used how much time
 - **Enforced at the router.** Controlled devices are put on the router's **Access Control blacklist**. The app never touches anything else on the router, and never blocks a device it doesn't control.
+- **LG TVs switch off, too.** An LG webOS TV can be paired with the app. It then shows warnings before time runs out and switches off when it locks, so a video that's already playing stops as well.
 
-Design: [`docs/superpowers/specs/2026-12-12-screen-time-allowance-design.md`](docs/superpowers/specs/2026-12-12-screen-time-allowance-design.md)
+Design: [the app](docs/superpowers/specs/2026-12-12-screen-time-allowance-design.md), [LG TV control](docs/superpowers/specs/2026-12-14-lg-tv-control-design.md)
 
 ## Status
 
 - **Tested against a real TP-Link Archer C80** (2026-12-13, `tplinkrouterc6u` 5.45.0, running in Docker on OpenMediaVault 8): connecting, putting the TV on the blacklist, unlocking it and locking it again work. See the known limitation below.
+- **Tested with a real LG TV** (a 2018 model, webOS 4, `aiowebostv` 2.0.3): pairing, the warnings over a playing video, and switching off when time runs out and on **Lock** (about 7 s from Lock to standby). Confirmed with the app on the server and the real Archer C80 on 2026-12-17. Other webOS versions are untested.
 - A **fake router** (the default) lets you try everything without touching the real one. `screentime router-check` logs in to the real router and shows its state without changing anything.
 
 ## Known limitation: video that's already playing keeps playing
@@ -36,12 +38,10 @@ This was confirmed on the real Archer C80: a live stream kept playing after Lock
 
 A device can be marked as an **LG webOS TV** and paired once from its page in the admin area (accept the prompt on the TV with the remote). After that the app talks to the TV over the home network:
 
-- **Warnings** pop up on the TV 5 minutes, 1 minute, 30 seconds and 10 seconds before a session or a timed unlock ends.
+- **Warnings** pop up on the TV 5 minutes, 1 minute, 30 seconds and 10 seconds before a session or an unlock ends.
 - **At lock** the TV shows *Time's up*, *Bedtime* or *Locked by a parent* and switches to standby a few seconds later. When a kid presses **Stop** it switches off straight away.
-- The router block still happens, a few seconds after the switch-off, as the safety net. A TV that's already off, or can't be reached, doesn't hold anything up.
-- Only devices you set to LG webOS and paired are ever sent anything. Give the TV a fixed address in the router: a locked TV can't get one. Setup: [install guide](docs/install.md#lg-tv-switch-it-off-at-lock).
-
-The design is in [`docs/superpowers/specs/2026-12-14-lg-tv-control-design.md`](docs/superpowers/specs/2026-12-14-lg-tv-control-design.md). Status: **tried on a real 2018 LG TV (webOS 4)** on 2026-12-15, with the simulated router: pairing, test message, all four warnings over a playing video, switch-off when an unlock ran out and on **Lock** (about 7 s from Lock to standby), and a lock with the TV already off. The full run with the real router on the server is still to do.
+- The router block still happens as the safety net, right after the switch-off. If the TV is already off or can't be reached, the block comes a few seconds later than usual, 12 at most.
+- Only devices you set to LG webOS and paired are ever sent anything. Reserve a fixed address for the TV in the router, so the app finds it again after each lock. Setup: [install guide](docs/install.md#lg-tv-switch-it-off-at-lock).
 
 ## Install
 
@@ -57,7 +57,7 @@ docker compose exec screentime screentime create-admin <your-name>
 
 Then open `http://<server-ip>:8700/admin`. It starts with a fake router; switching to the real one, backups, updates and troubleshooting are in the **[install guide](docs/install.md)**, with notes for [OpenMediaVault, Synology, Unraid, Raspberry Pi and macOS](docs/install.md#platform-notes).
 
-The image `ghcr.io/jesprider/screentime` is public and built for amd64 and arm64. Every push to `main` runs the tests and publishes `:latest`; a `v1.2.3` tag also publishes `:1.2.3`.
+The image `ghcr.io/jesprider/screentime` is public and built for amd64 and arm64. Pull requests run the tests. Every push to `main` runs them and publishes `:latest`; a `v1.2.3` tag also publishes `:1.2.3`.
 
 ## Pages
 
@@ -65,12 +65,14 @@ The image `ghcr.io/jesprider/screentime` is public and built for amd64 and arm64
 |---|---|---|
 | `/` | kids | Pick who's watching |
 | `/kid/<id>` | kids | Time left, device, PIN, Start / Stop, live countdown |
-| `/admin` | parents | **Now**: device states with Lock / Unlock / Unlock for N min / End session, each kid's time left with bonus buttons, router health |
+| `/admin` | parents | **Now**: device states with Lock / Unlock / Unlock for N min / End session, when an LG TV was last switched off, each kid's time left with bonus buttons, router health |
 | `/admin/kids` | parents | Kids, PINs, allowance schedules, one-off date changes |
-| `/admin/devices` | parents | Controlled devices and their MAC addresses (Wi-Fi and cable) |
+| `/admin/devices` | parents | Controlled devices and their MAC addresses (Wi-Fi and cable); LG TV control: address, Pair / Test / Unpair |
+| `/admin/router` | parents | Router state, connected devices, pause sync |
 | `/admin/bedtime` | parents | Bedtime per weekday |
 | `/admin/history` | parents | Stats (today / week / month / custom) and the audit log |
 | `/admin/admins` | parents | Parent accounts |
+| `/admin/account` | parents | Change your own password |
 
 ## Development
 
@@ -112,7 +114,7 @@ tests/
 
 ### How enforcement works
 
-The database is the source of truth. A single background thread (`router/sync.py`) logs in to the router and does the following:
+The database is the source of truth. One background thread (`router/sync.py`) logs in to the router and does the following:
 
 - It reads the Access Control mode and blacklist.
 - It blocks or unblocks the controlled devices' MACs to match the database.
@@ -123,4 +125,4 @@ This runs right after every change, and every 60 seconds. After a failure it ret
 
 Blocking a MAC stops the device from opening new connections; already-open ones can survive (see [Known limitation](#known-limitation-video-thats-already-playing-keeps-playing)).
 
-A second background thread (`tv/worker.py`) handles paired TVs: it shows the warnings, and when a device locks it switches the TV off. The router sync leaves a locking TV's MACs unblocked for at most 12 seconds so the switch-off can get through first. That matters: on the Archer C80 a blocked device can't even get an address on the home network, so the app couldn't reach the TV afterwards.
+A second background thread (`tv/worker.py`) handles paired TVs: it shows the warnings, and when a device locks it switches the TV off. Each TV gets its own short-lived thread, so a slow one doesn't delay the others. The router sync leaves a locking TV's MACs unblocked for at most 12 seconds so the switch-off can get through first. That matters: on the Archer C80 a blocked device can't even get an address on the home network, so the app couldn't reach the TV afterwards.
