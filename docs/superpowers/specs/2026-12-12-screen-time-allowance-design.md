@@ -29,7 +29,7 @@ Success means the kids can manage their own time fairly on the shared TV without
 - Content filtering or website blocking. The router's own URL blocking stays available for that.
 - Limits per app or per streaming service.
 - Stopping offline use of the TV (USB media, antenna, consoles without internet).
-- Messages or warnings shown on the TV itself.
+- Messages or warnings shown on the TV itself. (Added later for LG TVs: [LG TV control](2026-12-14-lg-tv-control-design.md).)
 - Access from outside the home network.
 - Push notifications to the parent's phone.
 - Managing the kids' personal devices. The design allows adding more devices, but v1 is built and tested around the TV.
@@ -55,7 +55,7 @@ Success means the kids can manage their own time fairly on the shared TV without
 - **The router's own web page allows one login at a time.** This is about the router, not the app's admin accounts. Behind the scenes the app logs in to the router's web page (192.168.0.1) to block and unblock devices. If someone opens the router's web page in a browser at the same moment, one of the two gets signed out. App admins aren't affected: they can stay logged in to the app all the time, several at once, and their actions are queued and sent to the router one after another. The only conflict is a person working directly on the router's web page, and that's what "Pause router sync" (5.4) is for.
 - **Unofficial means fragile.** A firmware update may break the library. The app keeps everything that talks to the router behind one small interface so it can be fixed or replaced in one place, and it reports router errors clearly.
 - **Device identity is the MAC address.** The TV must use a fixed MAC (no "private" or random MAC).
-- **Deferred assumption:** we assume putting a device on the blacklist cuts its internet promptly, including streams already playing. At the owner's request this is not verified before building. If it turns out false, enforcement gets weaker but the design stays the same.
+- **Deferred assumption:** we assume putting a device on the blacklist cuts its internet promptly, including streams already playing. At the owner's request this is not verified before building. If it turns out false, enforcement gets weaker but the design stays the same. (It did turn out false for streams already playing: see "Open connections survive a block" below.)
 
 ## 4. Approaches considered
 
@@ -130,7 +130,7 @@ The database holds the truth about sessions. A single **router worker** makes th
 - **Entries the parent added before enrolment:** when a device is put under control, the app records whether its MAC was already on the blacklist. "Stop controlling" restores that state: an entry the parent made stays blocked, and only entries the app added are removed.
 - **Pausing router sync:** the reconcile loop logs into the router every 60 seconds, so a parent using the router's web page gets signed out about once a minute. The admin area has a "Pause router sync for 15 minutes" button so the parent can change router settings in peace. While paused, no router calls are made, sessions keep being timed, and a banner shows that devices aren't being enforced. Sync resumes on its own, then runs a reconcile straight away.
 - **Router unreachable or erroring:** sessions keep being timed in the database as normal. The worker retries with backoff (about 5 s, 15 s, 60 s, then every reconcile). The admin area shows a red banner: "Router not responding: Living room TV may be unlocked". When the router is back, the next reconcile fixes it.
-- **Open connections survive a block (found in hardware testing, 2026-12-13):** on the Archer C80, adding a MAC to the Access Control blacklist stops new connections but not ones already open. A live stream that was playing kept going after Lock; once left, it couldn't be restarted. The router interface offers no way to drop one device's connections. So a lock reliably stops *starting* anything, but not what is already playing. The follow-up is TV-side control: on session end or lock, also tell the TV to stop (standby or close the app) over the local network, with the router block kept as the safety net.
+- **Open connections survive a block (found in hardware testing, 2026-12-13):** on the Archer C80, adding a MAC to the Access Control blacklist stops new connections but not ones already open. A live stream that was playing kept going after Lock; once left, it couldn't be restarted. The router interface offers no way to drop one device's connections. So a lock reliably stops *starting* anything, but not what is already playing. For LG webOS TVs this is solved by [LG TV control](2026-12-14-lg-tv-control-design.md): when the device locks, the app switches the TV off over the local network, and the router block stays as the safety net. Other TVs still have this limitation.
 - **One at a time:** all router calls go through the single worker, one after another, so the app never holds two admin logins. Each login is as short as possible.
 
 ### 5.5 Kids' screen
