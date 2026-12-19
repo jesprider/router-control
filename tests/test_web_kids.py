@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from screentime.service import Actor
@@ -21,6 +23,16 @@ def test_index_lists_kids(env):
     client, *_ = env
     html = client.get("/").text
     assert "Anna" in html and "Ben" in html and "60 min" in html
+
+
+def test_pages_link_icons_that_exist(env):
+    client, *_ = env
+    for path in ("/", "/admin/login"):
+        icons = re.findall(r'<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"', client.get(path).text)
+        assert len(icons) == 3
+        for href in icons:
+            r = client.get(href)
+            assert r.status_code == 200 and r.headers["content-type"].startswith("image/")
 
 
 def test_post_without_csrf_is_rejected(env):
