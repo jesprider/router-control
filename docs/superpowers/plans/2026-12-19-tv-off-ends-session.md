@@ -119,7 +119,7 @@ def test_reported_off_sends_nothing_and_holds_nothing(svc, worker, fake_tv, admi
     assert fake_tv.calls == []
 ```
 
-In `test_tv_store.py`: `test_save_watch` (round trip through `store.get`), and extend `test_migration_from_v1` to insert a session before migrating and assert its `closed_at` is `None` afterwards. In `test_web_admin.py`: `test_history_shows_tv_switched_off`, for both reasons, asserts `TV switched off` is in `/admin/history?period=today` and neither `tv_off` nor `tv_lost` is.
+In `test_tv_store.py`: `test_save_watch` (round trip through `store.get`), and extend `test_migration_from_v1` to insert a session before migrating and assert its `closed_at` is `None` afterwards. In `test_web_admin.py`: `test_history_shows_tv_switched_off`, for both reasons, asserts the session's line on `/admin/history?period=today` contains `min, TV switched off`.
 
 - [ ] **Step 2: Run them to see them fail**
 
