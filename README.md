@@ -40,6 +40,11 @@ A device can be marked as an **LG webOS TV** and paired once from its page in th
 
 - **Warnings** pop up on the TV 5 minutes, 1 minute, 30 seconds and 10 seconds before a session or an unlock ends.
 - **At lock** the TV shows *Time's up*, *Bedtime* or *Locked by a parent* and switches to standby a few seconds later. When a kid presses **Stop** it switches off straight away.
+- **Switching the TV off ends the session.** A kid who forgets to press **Stop** and just switches the TV off keeps the rest of their time: about a minute later the session ends and the TV is locked. Minutes count only up to the switch-off.
+  - A parent's unlock ends the same way. To watch again, a parent unlocks again or a kid starts a session.
+  - If the TV is back on within that minute, everything carries on.
+  - If the TV just stops answering (its network dropped, or its power was cut), the app waits 3 minutes instead.
+  - Nothing happens until the TV has been on at least once, so it's fine to press **Start** first and then switch the TV on.
 - The router block still happens as the safety net, right after the switch-off. If the TV is already off or can't be reached, the block comes a few seconds later than usual, 12 at most.
 - Only devices you set to LG webOS and paired are ever sent anything. Reserve a fixed address for the TV in the router, so the app finds it again after each lock. Setup: [install guide](docs/install.md#lg-tv-switch-it-off-at-lock).
 
@@ -105,7 +110,7 @@ screentime/
   audit.py        audit log and stats
   db.py           SQLite schema and migrations
   router/         RouterClient interface, fake router, TP-Link C80 adapter, background sync
-  tv/             TvClient interface, fake TV, LG webOS adapter, TV settings, warning/lock rules, TV worker
+  tv/             TvClient interface, fake TV, LG webOS adapter, TV settings, warning/lock rules, TV worker, watching for a switch-off
   web/            FastAPI routes and Jinja templates (kids' screen and admin area)
   cli.py          create-admin, reset-password, serve, seed-demo, router-check, backup, restore
   backup.py       daily backups, on-demand copies, restore
@@ -125,4 +130,4 @@ This runs right after every change, and every 60 seconds. After a failure it ret
 
 Blocking a MAC stops the device from opening new connections; already-open ones can survive (see [Known limitation](#known-limitation-video-thats-already-playing-keeps-playing)).
 
-A second background thread (`tv/worker.py`) handles paired TVs: it shows the warnings, and when a device locks it switches the TV off. Each TV gets its own short-lived thread, so a slow one doesn't delay the others. The router sync leaves a locking TV's MACs unblocked for at most 12 seconds so the switch-off can get through first. That matters: on the Archer C80 a blocked device can't even get an address on the home network, so the app couldn't reach the TV afterwards.
+A second background thread (`tv/worker.py`) handles paired TVs: it shows the warnings, and when a device locks it switches the TV off. Each TV gets its own short-lived thread, so a slow one doesn't delay the others. While a paired TV's device is open, `tv/watcher.py` also stays connected to the TV in a thread of its own, and ends the session or unlock when the TV is switched off. The router sync leaves a locking TV's MACs unblocked for at most 12 seconds so the switch-off can get through first. That matters: on the Archer C80 a blocked device can't even get an address on the home network, so the app couldn't reach the TV afterwards.

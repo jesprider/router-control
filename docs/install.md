@@ -131,6 +131,7 @@ You only pair once. Pair again after a factory reset of the TV, or if the page s
 | **Unlock for… → 6 min**, play a video | pop-ups at 5 min, 1 min, 30 s and 10 s, then *Time's up* and the TV switches off |
 | **Lock** while a video plays | *Locked by a parent*, the TV switches off |
 | A kid presses **Stop** | the TV switches off at once |
+| Switch the TV off with the remote during a session or an unlock | about a minute later it ends and the TV is locked; the kid keeps the rest of their time |
 
 The **Now** page shows when the TV was last switched off, or *TV didn't respond* (usually: it was already off). The router block happens either way.
 
