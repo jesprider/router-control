@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from typing import Callable
 
 from .base import TvError, TvKeyRejected, TvUnreachable
@@ -12,6 +13,8 @@ class FakeTv:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
         self.reachable = True
+        self.on = True
+        self.beat = 1.0  # seconds between two reports while it's watched
         self.pair_result: str | TvError = "fake-key"
         self.rejected_keys: set[str] = set()
         self.on_pause: Callable[[], object] | None = None  # runs where the real TV would pause
@@ -47,4 +50,14 @@ class FakeTv:
                 self.calls.append(("cancelled", host, text))
                 return False
             self.calls.append(("off", host, text))
+            self.on = False
             return True
+
+    def watch(self, host: str, key: str, seen: Callable[[bool], bool]) -> None:
+        while True:
+            with self._lock:
+                self._check(key)
+                on = self.on
+            if not seen(on):
+                return
+            time.sleep(self.beat)

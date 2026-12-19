@@ -574,15 +574,33 @@ class ScreenTime:
     def last_closed_window(self, device_id: int) -> ClosedWindow | None:
         """The device's most recently ended session or unlock."""
         r = self.db.one(
-            "SELECT * FROM (SELECT 'session' AS kind, id, kid_id, ended_at, end_reason FROM sessions "
+            "SELECT * FROM (SELECT 'session' AS kind, id, kid_id, ended_at, end_reason, closed_at FROM sessions "
             "WHERE device_id = ? AND ended_at IS NOT NULL UNION ALL "
-            "SELECT 'unlock', id, NULL, ended_at, end_reason FROM unlocks "
-            "WHERE device_id = ? AND ended_at IS NOT NULL) ORDER BY ended_at DESC, kind = 'session' DESC, id DESC "
-            "LIMIT 1", (device_id, device_id))
+            "SELECT 'unlock', id, NULL, ended_at, end_reason, closed_at FROM unlocks "
+            "WHERE device_id = ? AND ended_at IS NOT NULL) ORDER BY ended_at DESC, "
+            "COALESCE(closed_at, ended_at) DESC, kind = 'session' DESC, id DESC LIMIT 1", (device_id, device_id))
         if not r:
             return None
         kid = self._kid_actor(r["kid_id"]).name if r["kid_id"] is not None else None
-        return ClosedWindow(r["kind"], r["id"], kid, r["ended_at"], r["end_reason"])
+        return ClosedWindow(r["kind"], r["id"], kid, r["ended_at"], r["end_reason"], r["closed_at"])
+
+    def end_tv_off(self, window: Window, at: int, lost: bool) -> bool:
+        """End a session or unlock whose TV went off at ``at``. False if it's no longer running.
+
+        ``lost``: the TV stopped answering without saying it was switched off.
+        """
+        self._expire()
+        now = self.now()
+        table, close = (("sessions", self._close_session) if window.kind == "session"
+                        else ("unlocks", self._close_unlock))
+        with self.db.tx():
+            row = self.db.one(f"SELECT * FROM {table} WHERE id = ? AND ended_at IS NULL", (window.id,))
+            if not row:
+                return False
+            close(row, min(max(at, row["started_at"]), now), "tv_lost" if lost else "tv_off", SYSTEM)
+            self.db.execute(f"UPDATE {table} SET closed_at = ? WHERE id = ?", (now, window.id))
+        self.on_change()
+        return True
 
     def next_planned_end(self) -> int | None:
         """The earliest planned end of any running session or unlock."""

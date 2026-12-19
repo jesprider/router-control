@@ -336,3 +336,25 @@ def test_pairing_failure_logs_the_cause(worker, fake_tv, db, tv, admin, caplog):
     fake_tv.pair_result = TvUnreachable("Can't reach the TV at 10.0.0.5 (WSServerHandshakeError)")
     worker._pair(tv, HOST, admin)
     assert "WSServerHandshakeError" in caplog.text
+
+
+def test_lost_tv_is_still_acted_on_after_backdating(svc, worker, fake_tv, admin, paired, clock):
+    svc.unlock(paired, admin, None)
+    w = svc.open_window(paired)
+    clock.advance(400)
+    svc.end_tv_off(w, clock.now() - 185, lost=True)
+    assert worker.held_macs() == {MAC: clock.now() + 12}
+    worker.step()
+    worker.step()
+    assert offs(fake_tv) == [("off", HOST, None)]
+    assert worker.held_macs() == {}
+
+
+def test_reported_off_sends_nothing_and_holds_nothing(svc, worker, fake_tv, admin, paired, clock):
+    svc.unlock(paired, admin, None)
+    w = svc.open_window(paired)
+    clock.advance(400)
+    svc.end_tv_off(w, clock.now() - 60, lost=False)
+    assert worker.held_macs() == {}
+    worker.step()
+    assert fake_tv.calls == []

@@ -1,5 +1,8 @@
 """Background worker that warns on the TV and switches it off when its device locks.
 
+While a device is open it also has its TV watched (``watcher.py``), so that
+switching the TV off ends the session.
+
 It runs next to the router sync, in its own thread, so a TV that's off (and
 takes seconds to time out) never slows the router down. Locks are found from
 the database, not remembered in memory, so they're handled once even across a
@@ -20,6 +23,7 @@ from . import store
 from .base import TvClient, TvError, TvKeyRejected, TvPairRefused, TvPairTimeout
 from .plan import WarningTracker, hold_until, lock_action, pending_lock
 from .store import TvConfig
+from .watcher import TvWatcher
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +50,8 @@ class TvWorker:
         self.background = background
         self._busy: dict[int, threading.Thread | None] = {}
         self._busy_lock = threading.Lock()
+        self.watcher = TvWatcher(service, db, clock, client, on_key_rejected=self._key_rejected,
+                                 on_done=self.trigger)
 
     # ---------------------------------------------------------------- one pass
 
@@ -67,6 +73,8 @@ class TvWorker:
                         self._dispatch(tv.device_id, lambda tv=tv, lock=lock: self._switch_off(tv, lock))
                     continue
                 open_keys.add((window.kind, window.id))
+                if self.background:
+                    self.watcher.ensure(tv)
                 if not self._is_busy(tv.device_id):
                     texts = self.tracker.due(window, now)
                     if texts:
@@ -159,7 +167,7 @@ class TvWorker:
             log.exception("unexpected error switching off the TV for device %s", tv.device_id)
             result = "unreachable"
         now = self.clock.now()
-        store.mark_handled(self.db, tv.device_id, lock.ended_at)
+        store.mark_handled(self.db, tv.device_id, lock.locked_at)
         if result != "cancelled":  # cancelled: a new session started during the message, the TV stays on
             store.record_off(self.db, tv.device_id, now, result)
         audit.log(self.db, now, SYSTEM, "tv_off", tv.device_id, result=result, reason=lock.reason)
@@ -247,6 +255,7 @@ class TvWorker:
         self._wake.set()
         if self._thread:
             self._thread.join(timeout=15)
+        self.watcher.stop(timeout=10)
         self.join(timeout=10)
 
     def _run(self) -> None:
