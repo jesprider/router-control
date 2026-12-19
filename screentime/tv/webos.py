@@ -64,17 +64,23 @@ class WebOsTvClient:
             await _connect_paired(client)
             reports: asyncio.Queue[bool | None] = asyncio.Queue()
 
-            async def on_update(state) -> None:
-                # On a disconnect the library clears its state and reports that as "off":
-                # only a report from a live connection says the TV was switched off.
-                reports.put_nowait(state.is_on if client.is_connected() else None)
+            def on_update(state) -> Awaitable[None]:
+                # On a disconnect the library clears its state and reports that as "off", which
+                # doesn't mean the TV was switched off. A real report can also arrive together with
+                # the close; it still has its power state, but only until this returns. So read it
+                # right away: an async function would run too late.
+                reports.put_nowait(state.is_on if client.is_connected() or state.power_state else None)
+                return asyncio.sleep(0)
 
             await client.register_state_update_callback(on_update)
             while True:
                 try:
                     on = await asyncio.wait_for(reports.get(), WATCH_BEAT)
                 except TimeoutError:
-                    on = client.tv_state.is_on if client.is_connected() else None
+                    if not reports.empty():  # arrived at the last moment
+                        on = reports.get_nowait()
+                    else:
+                        on = client.tv_state.is_on if client.is_connected() else None
                 if on is None:
                     raise TvUnreachable(f"Lost the connection to the TV at {host}")
                 if not seen(on):

@@ -39,7 +39,8 @@ class TvWatcher:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._threads: dict[int, threading.Thread] = {}
-        self._gave_up: dict[int, tuple[str, int]] = {}
+        # The window, address and key it gave up with. Holds the key: never log it.
+        self._gave_up: dict[int, tuple] = {}
         # Only touched by the TV's own thread
         self._watches: dict[int, Watch] = {}
 
@@ -77,7 +78,7 @@ class TvWatcher:
             return
         with self._lock:
             if (self._stop.is_set() or tv.device_id in self._threads
-                    or self._gave_up.get(tv.device_id) == (window.kind, window.id)):
+                    or self._gave_up.get(tv.device_id) == (window.kind, window.id, tv.host, tv.client_key)):
                 return
             t = threading.Thread(target=self._run, args=(tv,), name=f"tv-watch-{tv.device_id}", daemon=True)
             self._threads[tv.device_id] = t
@@ -103,6 +104,9 @@ class TvWatcher:
             self.on_done()  # there may be something new to watch
 
     def _watch(self, tv: TvConfig) -> None:
+        # What an earlier thread knew may be long out of date (the TV was unpaired in between):
+        # start from the stored moment, with a fresh wait.
+        self._watches.pop(tv.device_id, None)
         unanswered, unanswered_in = 0, None
         while not self._stop.is_set():
             try:
@@ -125,6 +129,6 @@ class TvWatcher:
                     log.warning("The TV for device %s doesn't let the app in; not watching it until the next "
                                 "session or unlock. It may need to be paired again.", tv.device_id)
                     with self._lock:
-                        self._gave_up[tv.device_id] = current
+                        self._gave_up[tv.device_id] = (*current, tv.host, tv.client_key)
                     return
             self._stop.wait(RETRY)

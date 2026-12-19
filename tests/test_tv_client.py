@@ -39,6 +39,7 @@ def _mock_client(**connect_kw):
     inst.disconnect = mock.AsyncMock()
     inst.is_connected.return_value = True
     inst.tv_state.is_on = True
+    inst.tv_state.power_state = {"state": "Active"}
 
     async def register(callback):  # the library calls a new callback with the current state
         inst.callback = callback
@@ -236,6 +237,7 @@ def test_watch_ignores_off_from_a_closing_connection():
     def seen(on):
         states.append(on)
         inst.is_connected.return_value = False
+        inst.tv_state.power_state = {}
         _report(inst, False)  # the library clears its state on every disconnect
         return True
 
@@ -273,3 +275,45 @@ def test_watch_gives_up_on_connect_budget():
     inst.connect.side_effect = hang
     with mock.patch("screentime.tv.webos.CONNECT_BUDGET", 0.05), pytest.raises(TvNoAnswer):
         _watch(inst, lambda on: True)
+
+
+def test_watch_delivers_off_when_the_tv_closes_the_connection_with_it():
+    """The library can handle the report after it noticed the close, and clears its state before the callback runs."""
+    inst = _mock_client()
+    states = []
+
+    def seen(on):
+        states.append(on)
+        if on:
+            inst.is_connected.return_value = False
+            inst.tv_state.is_on, inst.tv_state.power_state = False, {"state": "Active Standby"}
+            callback = inst.callback(inst.tv_state)
+            inst.tv_state.power_state = {}
+            inst.tasks = [asyncio.ensure_future(callback)]
+        return on
+
+    _watch(inst, seen)
+    assert states == [True, False]
+
+
+def test_watch_delivers_off_that_arrives_on_the_beat():
+    inst = _mock_client()
+    states = []
+    real_wait_for = asyncio.wait_for
+
+    async def wait_for(aw, timeout):
+        if not states:
+            return await real_wait_for(aw, timeout)
+        aw.close()
+        inst.tv_state.is_on = False
+        await inst.callback(inst.tv_state)
+        inst.is_connected.return_value = False
+        raise TimeoutError
+
+    def seen(on):
+        states.append(on)
+        return on
+
+    with mock.patch("screentime.tv.webos.asyncio.wait_for", wait_for):
+        _watch(inst, seen)
+    assert states == [True, False]

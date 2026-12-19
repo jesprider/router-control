@@ -318,3 +318,35 @@ def test_stop_ends_the_threads(svc, db, admin, paired, fake_tv, start):
     assert watch_threads() == []
     w.step()
     assert watch_threads() == []
+
+
+def test_pairing_again_resumes_watching_after_giving_up(svc, db, admin, paired, start):
+    tv = CountingTv(TvNoAnswer("no answer"))
+    svc.unlock(paired, admin, None)
+    w = start(tv)
+    w.step()
+    until(lambda: tv.watches == 3 and not watch_threads())
+    tv.error = None
+    w._pair(paired, HOST, admin)  # in the same unlock: a locked TV can't be paired
+    w.step()
+    until(lambda: seen_on(db, paired))
+
+
+def test_pairing_again_waits_afresh_for_a_tv_that_was_off(svc, db, clock, admin, paired, start):
+    tv = CountingTv()
+    svc.unlock(paired, admin, None)
+    w = start(tv)
+    w.step()
+    until(lambda: seen_on(db, paired))
+    clock.advance(1)
+    tv.on = False
+    until(lambda: store.get(db, paired).watch_last_on_at == clock.now())
+    w.unpair(paired, admin)
+    until(lambda: not watch_threads())
+    clock.advance(3600)
+    tv.reachable = False
+    before = tv.watches
+    store.set_status(db, paired, "paired", key="new")
+    w.step()
+    until(lambda: tv.watches >= before + 3 or svc.open_window(paired) is None)
+    assert svc.open_window(paired) is not None
