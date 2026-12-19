@@ -577,8 +577,8 @@ class ScreenTime:
             "SELECT * FROM (SELECT 'session' AS kind, id, kid_id, ended_at, end_reason, closed_at FROM sessions "
             "WHERE device_id = ? AND ended_at IS NOT NULL UNION ALL "
             "SELECT 'unlock', id, NULL, ended_at, end_reason, closed_at FROM unlocks "
-            "WHERE device_id = ? AND ended_at IS NOT NULL) ORDER BY ended_at DESC, kind = 'session' DESC, id DESC "
-            "LIMIT 1", (device_id, device_id))
+            "WHERE device_id = ? AND ended_at IS NOT NULL) ORDER BY ended_at DESC, "
+            "COALESCE(closed_at, ended_at) DESC, kind = 'session' DESC, id DESC LIMIT 1", (device_id, device_id))
         if not r:
             return None
         kid = self._kid_actor(r["kid_id"]).name if r["kid_id"] is not None else None
