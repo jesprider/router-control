@@ -72,6 +72,7 @@ END_REASONS = {
     "stopped": "stopped", "time_up": "time ran out", "bedtime": "bedtime", "midnight": "midnight",
     "admin_end": "ended by a parent", "admin_lock": "locked by a parent", "admin_unlock": "a parent unlocked",
     "timer": "timer ran out", "replaced": "replaced by a new unlock", "device_removed": "device removed",
+    "tv_off": "TV switched off", "tv_lost": "TV switched off",
 }
 
 

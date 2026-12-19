@@ -155,3 +155,11 @@ def test_service_window_expires_on_read(svc, kid1, tv, clock):
     clock.advance(3600)
     assert svc.open_window(tv) is None
     assert svc.last_closed_window(tv).reason == "time_up"
+
+
+def test_tv_off_needs_no_action():
+    assert lock_action(ClosedWindow("session", 1, "Kid 1", END, "tv_off", END + 60))[0] is False
+
+
+def test_tv_lost_switches_off_without_text():
+    assert lock_action(ClosedWindow("unlock", 1, None, END, "tv_lost", END + 180)) == (True, None, 0)

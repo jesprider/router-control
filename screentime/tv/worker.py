@@ -159,7 +159,7 @@ class TvWorker:
             log.exception("unexpected error switching off the TV for device %s", tv.device_id)
             result = "unreachable"
         now = self.clock.now()
-        store.mark_handled(self.db, tv.device_id, lock.ended_at)
+        store.mark_handled(self.db, tv.device_id, lock.locked_at)
         if result != "cancelled":  # cancelled: a new session started during the message, the TV stays on
             store.record_off(self.db, tv.device_id, now, result)
         audit.log(self.db, now, SYSTEM, "tv_off", tv.device_id, result=result, reason=lock.reason)

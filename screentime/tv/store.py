@@ -26,6 +26,9 @@ class TvConfig:
     handled_end_at: int | None
     last_off_at: int | None
     last_off_result: str | None
+    watch_kind: str | None = None
+    watch_id: int | None = None
+    watch_last_on_at: int | None = None
 
     @property
     def host(self) -> str | None:
@@ -37,7 +40,7 @@ class TvConfig:
 
 
 _FIELDS = ("device_id", "kind", "host_manual", "host_seen", "client_key", "status", "handled_end_at",
-           "last_off_at", "last_off_result")
+           "last_off_at", "last_off_result", "watch_kind", "watch_id", "watch_last_on_at")
 
 
 def _row(r) -> TvConfig:
@@ -93,3 +96,9 @@ def mark_handled(db: Database, device_id: int, end_at: int) -> None:
 
 def record_off(db: Database, device_id: int, at: int, result: str) -> None:
     db.execute("UPDATE tvs SET last_off_at = ?, last_off_result = ? WHERE device_id = ?", (at, result, device_id))
+
+
+def save_watch(db: Database, device_id: int, kind: str, window_id: int, last_on_at: int) -> None:
+    """Remember that the TV was on at ``last_on_at`` during this session or unlock."""
+    db.execute("UPDATE tvs SET watch_kind = ?, watch_id = ?, watch_last_on_at = ? WHERE device_id = ?",
+               (kind, window_id, last_on_at, device_id))

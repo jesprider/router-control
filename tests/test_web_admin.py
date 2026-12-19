@@ -408,3 +408,13 @@ def test_key_not_in_any_page(env):
     for path in ("/admin", "/admin/devices", f"/admin/devices/{tv}", "/admin/history"):
         assert "secret-key-xyz" not in client.get(path).text
         assert "fake-key" not in client.get(path).text
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_history_shows_tv_switched_off(env, clock, lost):
+    client, app, svc, admin, tv, _ = env
+    login(client)
+    svc.unlock(tv, admin, None)
+    clock.advance(600)
+    svc.end_tv_off(svc.open_window(tv), clock.now() - 60, lost=lost)
+    assert "9 min, TV switched off" in client.get("/admin/history?period=today").text

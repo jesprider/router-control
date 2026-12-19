@@ -83,8 +83,22 @@ def test_migration_from_v1(tmp_path):
     conn = sqlite3.connect(path)
     conn.executescript(MIGRATIONS[0] + "; PRAGMA user_version = 1;")
     conn.execute("INSERT INTO devices(name, created_at) VALUES ('TV', 1)")
+    conn.execute("INSERT INTO kids(name, pin_hash, schedule_mode, mon, tue, wed, thu, fri, sat, sun, created_at) "
+                 "VALUES ('Kid', 'x', 'daily', 1, 1, 1, 1, 1, 1, 1, 1)")
+    conn.execute("INSERT INTO sessions(kid_id, device_id, started_at, planned_end_at, planned_end_reason) "
+                 "VALUES (1, 1, 1, 2, 'time_up')")
     conn.commit()
     conn.close()
     db = Database(path)
     assert db.one("SELECT name FROM devices")["name"] == "TV"
     assert db.query("SELECT * FROM tvs") == []
+    assert db.one("SELECT closed_at FROM sessions")["closed_at"] is None
+
+
+def test_save_watch(db, tv):
+    store.configure(db, tv, "lgwebos", None)
+    cfg = store.get(db, tv)
+    assert (cfg.watch_kind, cfg.watch_id, cfg.watch_last_on_at) == (None, None, None)
+    store.save_watch(db, tv, "unlock", 7, 1234)
+    cfg = store.get(db, tv)
+    assert (cfg.watch_kind, cfg.watch_id, cfg.watch_last_on_at) == ("unlock", 7, 1234)

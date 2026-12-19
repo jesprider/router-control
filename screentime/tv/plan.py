@@ -34,6 +34,11 @@ class ClosedWindow:
     kid: str | None
     ended_at: int
     reason: str
+    closed_at: int | None = None  # when the app ended it, if later than ended_at
+
+    @property
+    def locked_at(self) -> int:
+        return self.ended_at if self.closed_at is None else self.closed_at
 
 
 def warning_text(window: Window, seconds: int) -> str:
@@ -93,9 +98,9 @@ _NO_ACTION = (False, None, 0)
 def lock_action(closed: ClosedWindow) -> tuple[bool, str | None, float]:
     """(act?, message, pause before switching off) for the way a window closed."""
     r = closed.reason
-    if r in ("device_removed", "admin_unlock", "replaced"):
+    if r in ("device_removed", "admin_unlock", "replaced", "tv_off"):
         return _NO_ACTION
-    if r == "stopped":
+    if r in ("stopped", "tv_lost"):  # tv_lost: the TV stopped answering, but may still be on
         return (True, None, 0)
     if closed.kind == "session":
         if r in ("time_up", "midnight"):
@@ -111,7 +116,7 @@ def pending_lock(tv: TvConfig, blocked: bool, closed: ClosedWindow | None, now: 
     """The lock the worker still has to act on for this TV, if any."""
     if not (tv.paired and blocked and closed):
         return None
-    if closed.ended_at <= (tv.handled_end_at or 0) or now - closed.ended_at > RESTART_WINDOW:
+    if closed.locked_at <= (tv.handled_end_at or 0) or now - closed.locked_at > RESTART_WINDOW:
         return None
     return closed if lock_action(closed)[0] else None
 
@@ -121,5 +126,5 @@ def hold_until(tv: TvConfig, blocked: bool, closed: ClosedWindow | None, now: in
     lock = pending_lock(tv, blocked, closed, now)
     if lock is None:
         return None
-    until = lock.ended_at + HOLD_SECONDS
+    until = lock.locked_at + HOLD_SECONDS
     return until if now < until else None

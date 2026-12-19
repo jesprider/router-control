@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 MIGRATIONS: list[str] = [
     # 1: initial schema
@@ -127,6 +127,15 @@ MIGRATIONS: list[str] = [
         last_off_at INTEGER,
         last_off_result TEXT
     );
+    """,
+    # 3: a TV switched off ends its session or unlock. closed_at: when the app ended it, if that's
+    # later than ended_at. watch_*: the window the TV was last seen on in, and when.
+    """
+    ALTER TABLE sessions ADD COLUMN closed_at INTEGER;
+    ALTER TABLE unlocks ADD COLUMN closed_at INTEGER;
+    ALTER TABLE tvs ADD COLUMN watch_kind TEXT;
+    ALTER TABLE tvs ADD COLUMN watch_id INTEGER;
+    ALTER TABLE tvs ADD COLUMN watch_last_on_at INTEGER;
     """,
 ]
 assert len(MIGRATIONS) == SCHEMA_VERSION

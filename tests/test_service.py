@@ -381,3 +381,52 @@ def test_tick_logs_system_end_and_purges_old_audit(svc, clock, kid1, tv):
 
 def test_system_actor_constant():
     assert SYSTEM.type == "system"
+
+
+# ---------- the TV was switched off ----------
+
+def test_end_tv_off_charges_only_until_off(svc, clock, kid1, tv):
+    svc.start_session(kid1, tv, "1111")
+    w = svc.open_window(tv)
+    clock.advance(660)
+    assert svc.end_tv_off(w, clock.now() - 60, lost=False) is True
+    assert svc.used_seconds(kid1, svc.today()) == 600
+    assert svc.remaining_seconds(kid1) == 3000
+    closed = svc.last_closed_window(tv)
+    assert (closed.reason, closed.ended_at, closed.locked_at) == ("tv_off", clock.now() - 60, clock.now())
+
+
+def test_end_tv_off_ends_unlock(svc, clock, admin, tv):
+    svc.unlock(tv, admin, None)
+    w = svc.open_window(tv)
+    clock.advance(300)
+    assert svc.end_tv_off(w, clock.now() - 180, lost=True) is True
+    assert svc.open_window(tv) is None
+    assert svc.last_closed_window(tv).reason == "tv_lost"
+
+
+def test_end_tv_off_leaves_a_replaced_window_alone(svc, clock, kid1, admin, tv):
+    svc.start_session(kid1, tv, "1111")
+    old = svc.open_window(tv)
+    svc.unlock(tv, admin, None)
+    assert svc.end_tv_off(old, clock.now(), lost=False) is False
+    assert svc.open_window(tv).kind == "unlock"
+
+
+def test_end_tv_off_never_before_start(svc, clock, kid1, tv):
+    svc.start_session(kid1, tv, "1111")
+    start = clock.now()
+    clock.advance(60)
+    svc.end_tv_off(svc.open_window(tv), start - 500, lost=False)
+    assert svc.last_closed_window(tv).ended_at == start
+
+
+def test_end_tv_off_calls_on_change_once(svc, clock, kid1, tv):
+    svc.start_session(kid1, tv, "1111")
+    w = svc.open_window(tv)
+    calls = []
+    svc.on_change = lambda: calls.append(1)
+    assert svc.end_tv_off(w, clock.now(), lost=False) is True
+    assert calls == [1]
+    assert svc.end_tv_off(w, clock.now(), lost=False) is False
+    assert calls == [1]
