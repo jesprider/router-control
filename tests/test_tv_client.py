@@ -1,9 +1,10 @@
+import asyncio
 from unittest import mock
 
 import pytest
 from aiowebostv.exceptions import WebOsTvConnectionError, WebOsTvPairError
 
-from screentime.tv.base import TvKeyRejected, TvPairRefused, TvPairTimeout, TvUnreachable
+from screentime.tv.base import TvKeyRejected, TvNoAnswer, TvPairRefused, TvPairTimeout, TvUnreachable
 from screentime.tv.fake import FakeTv
 from screentime.tv.webos import WebOsTvClient
 
@@ -36,6 +37,14 @@ def _mock_client(**connect_kw):
     inst.send_message = mock.AsyncMock()
     inst.power_off = mock.AsyncMock()
     inst.disconnect = mock.AsyncMock()
+    inst.is_connected.return_value = True
+    inst.tv_state.is_on = True
+
+    async def register(callback):  # the library calls a new callback with the current state
+        inst.callback = callback
+        await callback(inst.tv_state)
+
+    inst.register_state_update_callback = register
     return inst
 
 
@@ -129,3 +138,138 @@ def test_webos_switch_off_skips_power_off_when_no_longer_locked():
         done = WebOsTvClient().switch_off(HOST, "k", "Time's up", 5, still_locked=lambda: False)
     assert done is False
     inst.power_off.assert_not_awaited()
+
+
+# ---------- watching ----------
+
+def test_fake_watch_reports_state_until_told_to_stop():
+    tv = FakeTv()
+    tv.beat = 0.01
+    states = []
+
+    def seen(on):
+        states.append(on)
+        tv.on = False
+        return on
+
+    tv.watch(HOST, "k", seen)
+    assert states == [True, False]
+    assert tv.calls == []
+
+    def unplug(on):
+        tv.reachable = False
+        return True
+
+    with pytest.raises(TvUnreachable):
+        tv.watch(HOST, "k", unplug)
+    tv.reachable = True
+    tv.rejected_keys.add("old")
+    with pytest.raises(TvKeyRejected):
+        tv.watch(HOST, "old", unplug)
+
+
+def test_fake_tv_is_off_after_switch_off():
+    tv = FakeTv()
+    assert tv.on is True
+    tv.switch_off(HOST, "k", None, 0)
+    assert tv.on is False
+
+
+def _watch(inst, seen, beat=0.01):
+    with mock.patch("screentime.tv.webos.WebOsClient", return_value=inst), \
+            mock.patch("screentime.tv.webos.WATCH_BEAT", beat):
+        WebOsTvClient().watch(HOST, "k", seen)
+
+
+def _report(inst, on):
+    """The TV reports a power change; the library runs the callback as a task."""
+    inst.tv_state.is_on = on
+    inst.tasks = [asyncio.get_running_loop().create_task(inst.callback(inst.tv_state))]
+
+
+def test_watch_reports_first_state_and_changes():
+    inst = _mock_client()
+    states = []
+
+    def seen(on):
+        states.append(on)
+        if on:
+            _report(inst, False)
+        return on
+
+    _watch(inst, seen, beat=30)  # a change arrives right away, not with the next beat
+    assert states == [True, False]
+    inst.disconnect.assert_awaited_once()
+    inst.send_message.assert_not_awaited()
+    inst.power_off.assert_not_awaited()
+
+
+def test_watch_repeats_state_on_every_beat():
+    states = []
+
+    def seen(on):
+        states.append(on)
+        return len(states) < 3
+
+    _watch(_mock_client(), seen)
+    assert states == [True, True, True]
+
+
+def test_watch_raises_when_connection_is_lost():
+    inst = _mock_client()
+    states = []
+
+    def seen(on):
+        states.append(on)
+        inst.is_connected.return_value = False
+        return True
+
+    with pytest.raises(TvUnreachable):
+        _watch(inst, seen)
+    assert states == [True]
+
+
+def test_watch_ignores_off_from_a_closing_connection():
+    inst = _mock_client()
+    states = []
+
+    def seen(on):
+        states.append(on)
+        inst.is_connected.return_value = False
+        _report(inst, False)  # the library clears its state on every disconnect
+        return True
+
+    with pytest.raises(TvUnreachable):
+        _watch(inst, seen, beat=30)
+    assert states == [True]
+
+
+def test_watch_delivers_off_reported_just_before_disconnect():
+    inst = _mock_client()
+    states = []
+
+    async def off_then_disconnect():
+        inst.tv_state.is_on = False
+        await inst.callback(inst.tv_state)
+        inst.is_connected.return_value = False
+
+    def seen(on):
+        states.append(on)
+        if on:
+            inst.tasks = [asyncio.get_running_loop().create_task(off_then_disconnect())]
+        return True
+
+    with pytest.raises(TvUnreachable):
+        _watch(inst, seen)
+    assert states == [True, False]
+
+
+def test_watch_gives_up_on_connect_budget():
+    inst = _mock_client()
+
+    async def hang():
+        await asyncio.sleep(30)
+
+    inst.connect.side_effect = hang
+    with mock.patch("screentime.tv.webos.CONNECT_BUDGET", 0.05), pytest.raises(TvNoAnswer):
+        _watch(inst, lambda on: True)
