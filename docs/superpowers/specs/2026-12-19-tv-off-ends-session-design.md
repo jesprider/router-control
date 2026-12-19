@@ -104,6 +104,16 @@ The app remembers, per TV, which window it saw the TV on in and when it last kne
 - Unplug the TV's network for a minute while a video plays: the session carries on.
 - Record how the TV reports the switch-off (standby, disconnect or nothing).
 
+### Results on the reference TV (2026-12-19)
+
+The 2018 LG TV on webOS 4, with the app on a laptop and the simulated router:
+
+| Check | Result |
+|---|---|
+| Switch off with the remote during a session | The TV reported it's off, then disconnected about 11 s later. The session ended 66 s after the report, as `tv_off`, with time counted only up to the report |
+
+The owner decided to release after this check. Not checked yet: an unlock, off and on within a minute, starting with the TV off, 30 minutes of video and the screen saver, a network drop, a long unlock, and the lock on the real router.
+
 ## Docs
 
 README (what happens when the TV is switched off, for kids and parent unlocks) and the LG TV section of the install guide.
